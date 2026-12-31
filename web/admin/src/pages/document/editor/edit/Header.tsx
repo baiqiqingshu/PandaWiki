@@ -3,7 +3,7 @@ import Cascader from '@/components/Cascader';
 import { VersionCanUse } from '@/components/VersionMask';
 import { BUSINESS_VERSION_PERMISSION } from '@/constant/version';
 import VersionPublish from '@/pages/release/components/VersionPublish';
-import { postApiV1Node } from '@/request';
+import { getApiV1NodeDetail, postApiV1Node } from '@/request';
 import { V1NodeDetailResp } from '@/request/types';
 import { useAppSelector } from '@/store';
 import { addOpacityToColor, getShortcutKeyText } from '@/utils';
@@ -25,7 +25,14 @@ import {
   IconMuluzhankai,
 } from '@panda-wiki/icons';
 import dayjs from 'dayjs';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { WrapContext } from '..';
 import DocAddByCustomText from '../../component/DocAddByCustomText';
@@ -35,7 +42,7 @@ interface HeaderProps {
   edit: boolean;
   detail: V1NodeDetailResp;
   updateDetail: (detail: V1NodeDetailResp) => void;
-  handleSave: () => void;
+  handleSave: () => Promise<void>;
   handleExport: (type: string) => void;
 }
 
@@ -49,6 +56,13 @@ const Header = ({
   const theme = useTheme();
   const navigate = useNavigate();
   const firstLoad = useRef(true);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [wikiUrl, setWikiUrl] = useState<string>('');
   const wikiUrlRef = useRef(wikiUrl);
 
@@ -70,7 +84,23 @@ const Header = ({
     setCatalogOpen,
     refreshCatalog,
     catalogData,
+    navigateAfterSave,
+    dirtyRef,
   } = useOutletContext<WrapContext>();
+
+  useLayoutEffect(() => {
+    dirtyRef.current = edit;
+    if (!edit) return;
+    const confirmLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', confirmLeave);
+    return () => {
+      dirtyRef.current = false;
+      window.removeEventListener('beforeunload', confirmLeave);
+    };
+  }, [dirtyRef, edit]);
 
   const [renameOpen, setRenameOpen] = useState(false);
   const [delOpen, setDelOpen] = useState(false);
@@ -109,16 +139,56 @@ const Header = ({
     }
   }, [currentKb]);
 
-  const handlePublish = useCallback(() => {
+  const save = useCallback(async () => {
+    try {
+      await handleSave();
+      return mounted.current;
+    } catch (error) {
+      console.error('保存文档失败', error);
+      return false;
+    }
+  }, [handleSave]);
+
+  const copyDocument = async () => {
+    if (!kb_id || !detail.id) return;
+    try {
+      let source = detail;
+      if (dirtyRef.current) {
+        if (!(await save())) return;
+        source = await getApiV1NodeDetail({ id: detail.id, kb_id });
+      }
+      if (!mounted.current) return;
+      const targetNavId = source.nav_id || nav_id;
+      if (!targetNavId) {
+        message.error('未找到目标导航，请刷新后重试');
+        return;
+      }
+      const res = await postApiV1Node({
+        name: source.name + ' [副本]',
+        content: source.content,
+        content_type: source.meta?.content_type,
+        kb_id,
+        nav_id: targetNavId,
+        parent_id: source.parent_id || undefined,
+        type: 2,
+        emoji: source.meta?.emoji,
+      });
+      if (!mounted.current) return;
+      message.success('复制成功');
+      window.open(`/doc/editor/${res.id}`, '_blank');
+      void refreshCatalog();
+    } catch {
+      if (mounted.current) message.error('复制失败，请重试');
+    }
+  };
+
+  const handlePublish = useCallback(async () => {
     if (nodeDetail?.status === 2 && !edit) {
       message.info('当前已是最新版本！');
-    } else {
-      handleSave();
-      setTimeout(() => {
-        setPublishOpen(true);
-      }, 200);
+    } else if (await save()) {
+      setPublishOpen(true);
     }
-  }, [nodeDetail, edit]);
+  }, [nodeDetail, edit, save]);
 
   const handleDeleteAndNavigate = async () => {
     // 深度优先遍历树，按照目录顺序收集所有文档
@@ -165,7 +235,9 @@ const Header = ({
     }
 
     // 刷新目录数据（删除后更新目录显示）
-    await refreshCatalog();
+    if (!mounted.current) return;
+    dirtyRef.current = false;
+    void refreshCatalog();
 
     // 导航到下一个文档或首页
     if (nextDoc) {
@@ -180,15 +252,16 @@ const Header = ({
   useEffect(() => {
     if (nodeDetail?.updated_at && !firstLoad.current) {
       setShowSaveTip(true);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         setShowSaveTip(false);
       }, 1500);
+      return () => clearTimeout(timer);
     }
     firstLoad.current = false;
   }, [nodeDetail?.updated_at]);
 
   return (
-    <Box sx={{ p: 1 }}>
+    <Box sx={{ p: 1, pl: 'var(--editor-back-width)' }}>
       <Stack
         direction={'row'}
         alignItems={'center'}
@@ -253,10 +326,17 @@ const Header = ({
             direction={'row'}
             alignItems={'center'}
             gap={0.5}
-            sx={{ fontSize: 12, color: 'text.tertiary' }}
+            sx={{
+              fontSize: 12,
+              color: 'text.tertiary',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+            }}
           >
             <IconBaocun sx={{ fontSize: 12 }} />
-            {showSaveTip ? (
+            {edit ? (
+              '未保存'
+            ) : showSaveTip ? (
               '已保存'
             ) : nodeDetail?.updated_at ? (
               dayjs(nodeDetail.updated_at).format('YYYY-MM-DD HH:mm:ss')
@@ -272,22 +352,7 @@ const Header = ({
                 key: 'copy',
                 textSx: { flex: 1 },
                 label: <StyledMenuSelect>创建副本</StyledMenuSelect>,
-                onClick: () => {
-                  if (kb_id) {
-                    postApiV1Node({
-                      name: detail.name + ' [副本]',
-                      content: detail.content,
-                      kb_id,
-                      nav_id: nav_id || detail.nav_id || '',
-                      parent_id: detail.parent_id || undefined,
-                      type: 2,
-                      emoji: detail.meta?.emoji,
-                    }).then(res => {
-                      message.success('复制成功');
-                      window.open(`/doc/editor/${res.id}`, '_blank');
-                    });
-                  }
-                },
+                onClick: copyDocument,
               },
               {
                 key: 'front_doc',
@@ -315,7 +380,7 @@ const Header = ({
                 ),
                 onClick: () => {
                   if (isBusiness) {
-                    navigate(`/doc/editor/history/${detail.id}`);
+                    void navigateAfterSave(`/doc/editor/history/${detail.id}`);
                   }
                 },
               },
@@ -450,7 +515,7 @@ const Header = ({
                     </Stack>
                   </Tooltip>
                 ),
-                onClick: handleSave,
+                onClick: save,
               },
               {
                 key: 'save_publish',

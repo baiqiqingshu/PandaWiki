@@ -24,6 +24,7 @@ interface DocAddByCustomTextProps {
   setDetail?: (data: V1NodeDetailResp) => void;
   refresh?: () => void;
   type?: 1 | 2;
+  initialContentType?: 'html' | 'md';
   onCreated?: (node: {
     id: string;
     name: string;
@@ -42,6 +43,7 @@ const DocAddByCustomText = ({
   refresh,
   setDetail,
   type = 2,
+  initialContentType = 'html',
   onCreated,
 }: DocAddByCustomTextProps) => {
   const { kb_id: id, nav_id } = useAppSelector(state => state.config);
@@ -51,13 +53,12 @@ const DocAddByCustomText = ({
     control,
     handleSubmit,
     reset,
-    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: {
       name: '',
       emoji: '',
-      content_type: '',
+      content_type: type === 1 ? '' : initialContentType,
     },
   });
 
@@ -128,10 +129,13 @@ const DocAddByCustomText = ({
         content_type: type === 1 ? '' : data.meta?.content_type || 'html',
       });
     } else {
-      setValue('content_type', type === 1 ? '' : 'html');
+      reset({
+        name: '',
+        emoji: '',
+        content_type: type === 1 ? '' : initialContentType,
+      });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, type, open]);
+  }, [data, type, open, initialContentType, reset]);
 
   return (
     <Modal
@@ -176,7 +180,7 @@ const DocAddByCustomText = ({
                 <FormControlLabel
                   value='html'
                   control={<Radio size='small' />}
-                  label='富文本'
+                  label='富文本（所见即所得）'
                 />
                 <FormControlLabel
                   value='md'

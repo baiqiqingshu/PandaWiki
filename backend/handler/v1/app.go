@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/labstack/echo/v4"
@@ -36,7 +37,16 @@ func NewAppHandler(e *echo.Echo, baseHandler *handler.BaseHandler, logger *log.L
 	}
 
 	group := e.Group("/api/v1/app", h.auth.Authorize)
-	group.GET("/detail", h.GetAppDetail, h.auth.ValidateKBUserPerm(consts.UserKBPermissionDocManage))
+	group.GET("/detail", h.GetAppDetail, func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			perm := consts.UserKBPermissionDocManage
+			if t, err := strconv.ParseUint(c.QueryParam("type"), 10, 8); err == nil && domain.AppType(t) == domain.AppTypeWidget {
+				// 挂件详情会按需创建配置，与设置页面和保存接口使用相同权限。
+				perm = consts.UserKBPermissionFullControl
+			}
+			return h.auth.ValidateKBUserPerm(perm)(next)(c)
+		}
+	})
 	group.PUT("", h.UpdateApp, h.auth.ValidateKBUserPerm(consts.UserKBPermissionFullControl))
 	group.DELETE("", h.DeleteApp, h.auth.ValidateKBUserPerm(consts.UserKBPermissionFullControl))
 
@@ -64,7 +74,7 @@ func (h *AppHandler) GetAppDetail(c echo.Context) error {
 	if appType == "" {
 		return h.NewResponseWithError(c, "type is required", nil)
 	}
-	appTypeInt, err := strconv.ParseInt(appType, 10, 64)
+	appTypeInt, err := strconv.ParseUint(appType, 10, 8)
 	if err != nil {
 		return h.NewResponseWithError(c, "invalid app type", err)
 	}
@@ -104,8 +114,10 @@ func (h *AppHandler) UpdateApp(c echo.Context) error {
 
 	ctx := c.Request().Context()
 	if err := h.usecase.ValidateUpdateApp(ctx, id, &appRequest); err != nil {
-		h.logger.Error("UpdateApp", log.Any("req:", appRequest.Settings), log.Any("err:", err))
-		return h.NewResponseWithErrCode(c, domain.ErrCodePermissionDenied)
+		if errors.Is(err, domain.ErrPermissionDenied) {
+			return h.NewResponseWithErrCode(c, domain.ErrCodePermissionDenied)
+		}
+		return h.NewResponseWithError(c, "读取应用配置失败，请刷新后重试", err)
 	}
 
 	if err := h.usecase.UpdateApp(ctx, id, &appRequest); err != nil {

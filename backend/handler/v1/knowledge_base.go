@@ -52,6 +52,12 @@ func NewKnowledgeBaseHandler(
 	userGroup.PATCH("/update", h.KBUserUpdate)
 	userGroup.DELETE("/delete", h.KBUserDelete)
 
+	tokens := echo.Group("/api/pro/v1/token", h.auth.Authorize, h.auth.ValidateKBUserPerm(consts.UserKBPermissionFullControl), h.requireTokenManager)
+	tokens.GET("/list", h.listAPITokens)
+	tokens.POST("/create", h.createAPIToken)
+	tokens.PATCH("/update", h.updateAPIToken)
+	tokens.DELETE("/delete", h.deleteAPIToken)
+
 	// release
 	releaseGroup := group.Group("/release", h.auth.ValidateKBUserPerm(consts.UserKBPermissionDocManage))
 	releaseGroup.POST("", h.CreateKBRelease)

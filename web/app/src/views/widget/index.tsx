@@ -72,8 +72,16 @@ const Widget = () => {
   const [selectedTab, setSelectedTab] = useState<'qa' | 'doc' | 'catalog'>(
     defaultSearchMode === 'qa' ? 'qa' : 'doc',
   );
+  const settings = widget?.settings?.widget_bot_settings;
+  const catalogVisible = !!settings && settings.catalog_visible !== false;
   const searchMode =
-    defaultSearchMode === 'doc' && selectedTab === 'qa' ? 'doc' : selectedTab;
+    selectedTab === 'catalog' && !catalogVisible
+      ? defaultSearchMode === 'qa'
+        ? 'qa'
+        : 'doc'
+      : defaultSearchMode === 'doc' && selectedTab === 'qa'
+        ? 'doc'
+        : selectedTab;
   const defaultTab = widget?.settings?.widget_bot_settings?.default_search_tab;
   useEffect(() => {
     if (defaultSearchMode !== 'all') return;
@@ -101,11 +109,6 @@ const Widget = () => {
 
   const hotSearch = useMemo(() => {
     return widget?.settings?.widget_bot_settings?.recommend_questions || [];
-  }, [widget]);
-
-  // 是否展示文档目录标签页
-  const catalogVisible = useMemo(() => {
-    return !!widget?.settings?.widget_bot_settings?.catalog_visible;
   }, [widget]);
 
   // modal打开时自动聚焦

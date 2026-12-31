@@ -7,12 +7,17 @@ import { createPortal } from 'react-dom';
 
 interface ToolbarProps {
   editorRef: UseTiptapReturn;
+  onInteraction: () => void;
   handleDocReference?: () => void;
 }
 
 const DOC_REF_SLOT_CLASS = 'doc-reference-slot';
 
-const Toolbar = ({ editorRef, handleDocReference }: ToolbarProps) => {
+const Toolbar = ({
+  editorRef,
+  handleDocReference,
+  onInteraction,
+}: ToolbarProps) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
 
@@ -65,8 +70,12 @@ const Toolbar = ({ editorRef, handleDocReference }: ToolbarProps) => {
   return (
     <Box
       ref={wrapperRef}
+      onPointerDownCapture={onInteraction}
+      onKeyDownCapture={onInteraction}
+      onClickCapture={onInteraction}
       sx={{
-        width: 'auto',
+        flex: 1,
+        minWidth: 0,
         border: '1px solid',
         borderColor: 'divider',
         borderRadius: '10px',

@@ -7,8 +7,6 @@ import {
   GithubComChaitinPandaWikiApiNodeV1NodeListGroupNavResp,
   V1NodeDetailResp,
 } from '@/request/types';
-import { useAppDispatch, useAppSelector } from '@/store';
-import { setNavId } from '@/store/slices/config';
 import { addOpacityToColor } from '@/utils';
 import { convertToTree } from '@/utils/drag';
 import { Ellipsis } from '@ctzhian/ui';
@@ -31,7 +29,8 @@ import {
   IconXiala,
 } from '@panda-wiki/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
+import type { WrapContext } from '..';
 import DocAddByCustomText from '../../component/DocAddByCustomText';
 import KBSwitch from './KBSwitch';
 
@@ -63,7 +62,8 @@ interface CatalogProps {
   onRefresh: () => Promise<
     GithubComChaitinPandaWikiApiNodeV1NodeListGroupNavResp[]
   >;
-  onSaveCurrentDoc?: () => Promise<void>;
+  navigateAfterSave: WrapContext['navigateAfterSave'];
+  onBack: () => void;
 }
 
 const Catalog = ({
@@ -74,14 +74,12 @@ const Catalog = ({
   nav_id,
   loading = false,
   onRefresh,
-  onSaveCurrentDoc,
+  navigateAfterSave,
+  onBack,
 }: CatalogProps) => {
   const theme = useTheme();
-  const dispatch = useAppDispatch();
-  const navigate = useNavigate();
   const { id = '' } = useParams();
   const { pathname } = useLocation();
-  const { kb_id = '' } = useAppSelector(state => state.config);
 
   const isHistory = useMemo(() => {
     return pathname.includes('/doc/editor/history');
@@ -113,27 +111,31 @@ const Catalog = ({
   );
   const currentNav = navList.find(n => n.id === nav_id) || navList[0];
 
+  const openDoc = useCallback(
+    (docId: string, targetNavId?: string) =>
+      navigateAfterSave(
+        isHistory ? `/doc/editor/history/${docId}` : `/doc/editor/${docId}`,
+        targetNavId,
+      ),
+    [isHistory, navigateAfterSave],
+  );
+
   const handleNavSelect = useCallback(
     (targetNavId: string) => {
       if (targetNavId === nav_id) {
         setNavPopoverAnchor(null);
         return;
       }
-      dispatch(setNavId(targetNavId));
       setNavPopoverAnchor(null);
       const targetGroup = groups.find(g => g.nav_id === targetNavId);
       const firstDocId = getFirstDocId(targetGroup?.list);
       if (firstDocId) {
-        if (isHistory) {
-          navigate(`/doc/editor/history/${firstDocId}`);
-        } else {
-          navigate(`/doc/editor/${firstDocId}`);
-        }
+        void openDoc(firstDocId, targetNavId);
       } else {
-        navigate('/doc/editor/space');
+        void navigateAfterSave('/doc/editor/space', targetNavId);
       }
     },
-    [nav_id, groups, dispatch, navigate, isHistory],
+    [nav_id, groups, openDoc, navigateAfterSave],
   );
 
   const ImportContentWays = {
@@ -154,10 +156,6 @@ const Catalog = ({
       },
     },
   };
-
-  const getCatalogData = useCallback(() => {
-    onRefresh();
-  }, [onRefresh]);
 
   // 同步外部数据到内部状态，并计算展开的文件夹
   useEffect(() => {
@@ -317,13 +315,8 @@ const Catalog = ({
           onClick={async () => {
             if (item.type === 1) {
               toggleFolder(item.id);
-            } else {
-              // if (edited) await save(true);
-              if (isHistory) {
-                navigate(`/doc/editor/history/${item.id}`);
-              } else {
-                navigate(`/doc/editor/${item.id}`);
-              }
+            } else if (item.id !== id) {
+              await openDoc(item.id);
             }
           }}
         >
@@ -407,10 +400,6 @@ const Catalog = ({
     }
   }, [curNode]);
 
-  useEffect(() => {
-    getCatalogData();
-  }, [kb_id]);
-
   return (
     <Stack
       sx={{
@@ -425,27 +414,25 @@ const Catalog = ({
         sx={{ p: 2 }}
         gap={1}
       >
-        <KBSwitch />
-        {data.length > 0 && (
-          <Stack
-            alignItems='center'
-            justifyContent='space-between'
-            onClick={() => setCatalogOpen(false)}
+        <KBSwitch onBack={onBack} />
+        <Stack
+          alignItems='center'
+          justifyContent='space-between'
+          onClick={() => setCatalogOpen(false)}
+          sx={{
+            cursor: 'pointer',
+            color: 'text.tertiary',
+            ':hover': {
+              color: 'text.primary',
+            },
+          }}
+        >
+          <IconMulushouqi
             sx={{
-              cursor: 'pointer',
-              color: 'text.tertiary',
-              ':hover': {
-                color: 'text.primary',
-              },
+              fontSize: 24,
             }}
-          >
-            <IconMulushouqi
-              sx={{
-                fontSize: 24,
-              }}
-            />
-          </Stack>
-        )}
+          />
+        </Stack>
       </Stack>
       <Stack
         direction={'row'}
@@ -581,17 +568,8 @@ const Catalog = ({
         open={customDocOpen}
         parentId={opraParentId}
         onCreated={async node => {
-          if (node.type === 2) {
-            await onSaveCurrentDoc?.();
-            await onRefresh();
-            if (isHistory) {
-              navigate(`/doc/editor/history/${node.id}`);
-            } else {
-              navigate(`/doc/editor/${node.id}`);
-            }
-          } else {
-            await onRefresh();
-          }
+          void onRefresh();
+          if (node.type === 2 && node.id) await openDoc(node.id);
           if (opraParentId) {
             setExpandedFolders(prev => {
               const ns = new Set(prev);

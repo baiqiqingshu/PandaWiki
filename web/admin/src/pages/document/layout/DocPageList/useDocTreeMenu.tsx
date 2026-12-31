@@ -8,8 +8,13 @@ import type { DocTreeMenuHandlers } from './types';
 export function useDocTreeMenu(
   handlers: DocTreeMenuHandlers,
 ): (opra: TreeMenuOptions) => TreeMenuItem[] {
-  const { handleDelete, handlePublish, handleProperties, handleFrontDoc } =
-    handlers;
+  const {
+    handleImport,
+    handleDelete,
+    handlePublish,
+    handleProperties,
+    handleFrontDoc,
+  } = handlers;
 
   return useCallback(
     (opra: TreeMenuOptions): TreeMenuItem[] => {
@@ -18,22 +23,21 @@ export function useDocTreeMenu(
 
       if (item.type === 1) {
         menuItems.push(
+          {
+            label: '创建富文本文档',
+            key: 'html',
+            onClick: () => createItem(2, 'html'),
+          },
+          {
+            label: '创建 Markdown',
+            key: 'md',
+            onClick: () => createItem(2, 'md'),
+          },
           { label: '创建文件夹', key: 'folder', onClick: () => createItem(1) },
           {
-            label: '创建文档',
-            key: 'doc',
-            children: [
-              {
-                label: '创建富文本',
-                key: 'rich_text',
-                onClick: () => createItem(2, 'html'),
-              },
-              {
-                label: '创建 Markdown',
-                key: 'md',
-                onClick: () => createItem(2, 'md'),
-              },
-            ],
+            label: '导入本地文件',
+            key: 'next-line',
+            onClick: () => handleImport(item.id),
           },
         );
       }
@@ -72,6 +76,12 @@ export function useDocTreeMenu(
 
       return menuItems;
     },
-    [handleDelete, handlePublish, handleProperties, handleFrontDoc],
+    [
+      handleImport,
+      handleDelete,
+      handlePublish,
+      handleProperties,
+      handleFrontDoc,
+    ],
   );
 }

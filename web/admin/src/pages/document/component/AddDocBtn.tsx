@@ -4,6 +4,7 @@ import { useState } from 'react';
 import DocAddByCustomText from './DocAddByCustomText';
 
 interface InputContentProps {
+  onImport: () => void;
   refresh?: () => void;
   disabled?: boolean;
   context?: React.ReactElement<{ onClick?: any; 'aria-describedby'?: any }>;
@@ -19,6 +20,7 @@ interface InputContentProps {
 }
 
 const AddDocBtn = ({
+  onImport,
   refresh,
   disabled = false,
   context,
@@ -26,30 +28,35 @@ const AddDocBtn = ({
   scrollTo,
 }: InputContentProps) => {
   const [customDocOpen, setCustomDocOpen] = useState(false);
-  const [docFileKey, setDocFileKey] = useState<1 | 2>(1);
+  const [kind, setKind] = useState<'folder' | 'html' | 'md'>('html');
 
   const menuItems: TreeMenuItem[] = [
     {
-      key: 'docFile',
-      label: '创建文件夹',
+      key: 'html',
+      label: '创建富文本文档',
       onClick: () => {
-        setDocFileKey(1);
+        setKind('html');
+        setCustomDocOpen(true);
+      },
+    },
+    {
+      key: 'md',
+      label: '创建 Markdown',
+      onClick: () => {
+        setKind('md');
         setCustomDocOpen(true);
       },
     },
     {
       key: 'next-line',
-      label: '创建文档',
+      label: '创建文件夹',
       onClick: () => {
-        setDocFileKey(2);
+        setKind('folder');
         setCustomDocOpen(true);
       },
     },
+    { key: 'import', label: '导入本地文件', onClick: onImport },
   ];
-
-  const close = () => {
-    setCustomDocOpen(false);
-  };
 
   return (
     <Box>
@@ -64,7 +71,8 @@ const AddDocBtn = ({
         }
       />
       <DocAddByCustomText
-        type={docFileKey}
+        type={kind === 'folder' ? 1 : 2}
+        initialContentType={kind === 'md' ? 'md' : 'html'}
         open={customDocOpen}
         refresh={refresh}
         onCreated={node => {

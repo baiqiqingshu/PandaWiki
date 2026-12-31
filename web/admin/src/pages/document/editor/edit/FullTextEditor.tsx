@@ -8,9 +8,15 @@ interface FullTextEditorProps {
   editor: UseTiptapReturn['editor'];
   header: React.ReactNode;
   fixed: boolean;
+  onInteraction: () => void;
 }
 
-const FullTextEditor = ({ editor, header, fixed }: FullTextEditorProps) => {
+const FullTextEditor = ({
+  editor,
+  header,
+  fixed,
+  onInteraction,
+}: FullTextEditorProps) => {
   const { catalogOpen, docWidth } = useOutletContext<WrapContext>();
 
   return (
@@ -28,6 +34,13 @@ const FullTextEditor = ({ editor, header, fixed }: FullTextEditorProps) => {
     >
       {header}
       <Box
+        onBeforeInputCapture={onInteraction}
+        onInputCapture={onInteraction}
+        onKeyDownCapture={onInteraction}
+        onCutCapture={onInteraction}
+        onPasteCapture={onInteraction}
+        onDropCapture={onInteraction}
+        onPointerDownCapture={onInteraction}
         sx={{
           wordBreak: 'break-all',
           '.tiptap.ProseMirror': {

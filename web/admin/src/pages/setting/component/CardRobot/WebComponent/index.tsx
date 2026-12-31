@@ -5,9 +5,10 @@ import { PROFESSION_VERSION_PERMISSION } from '@/constant/version';
 import { getApiV1AppDetail, putApiV1App } from '@/request/App';
 import {
   DomainAppDetailResp,
+  DomainAppType,
   DomainKnowledgeBaseDetail,
 } from '@/request/types';
-import { useAppSelector } from '@/store';
+import { getWikiUrl } from '@/utils/wikiUrl';
 import { message } from '@ctzhian/ui';
 import { IconJinggao } from '@panda-wiki/icons';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -31,18 +32,19 @@ interface CardRobotWebComponentProps {
 
 const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
   const [isEdit, setIsEdit] = useState(false);
-  const [isEnabled, setIsEnabled] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [detail, setDetail] = useState<DomainAppDetailResp | null>(null);
   const [widgetConfigOpen, setWidgetConfigOpen] = useState(false);
   const [modalConfigOpen, setModalConfigOpen] = useState(false);
-  const { kb_id } = useAppSelector(state => state.config);
+  const kbId = kb.id;
   const {
     control,
     handleSubmit,
     reset,
     watch,
     setValue,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm({
     defaultValues: {
       is_open: 0,
@@ -63,95 +65,101 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
     },
   });
 
-  const [url, setUrl] = useState<string>('');
+  const url = getWikiUrl(kb.access_settings).replace(/&/g, '&amp;');
+  const isEnabled = watch('is_open') === 1;
 
   const btn_style = watch('btn_style') || 'side_sticky';
   const copyright_hide_enabled = watch('copyright_hide_enabled') || '0';
   const isCustomButton = btn_style === 'btn_trigger';
 
   useEffect(() => {
-    if (kb.access_settings?.base_url) {
-      setUrl(kb.access_settings.base_url);
-      return;
-    }
-    const host = kb.access_settings?.hosts?.[0] || '';
-    if (host === '') {
-      // 未配置域名时，使用当前页面的 origin 作为挂件 URL
-      setUrl(window.location.origin);
-      return;
-    }
-    const { ssl_ports = [], ports = [] } = kb.access_settings || {};
-
-    if (ssl_ports?.length) {
-      if (ssl_ports.includes(443)) setUrl(`https://${host}`);
-      else if (ssl_ports.length > 0) setUrl(`https://${host}:${ssl_ports[0]}`);
-    } else if (ports?.length) {
-      if (ports.includes(80)) setUrl(`http://${host}`);
-      else if (ports.length > 0) setUrl(`http://${host}:${ports[0]}`);
-    } else {
-      setUrl(window.location.origin);
-    }
-  }, [kb]);
-
-  const getDetail = () => {
-    getApiV1AppDetail({ kb_id: kb.id!, type: '2' }).then(res => {
-      setDetail(res);
-      const widget = res.settings?.widget_bot_settings;
-      reset({
-        is_open: widget?.is_open ? 1 : 0,
-        theme_mode: widget?.theme_mode || 'light',
-        btn_style: widget?.btn_style || 'side_sticky',
-        btn_id: widget?.btn_id || '',
-        btn_position: widget?.btn_position || 'bottom_right',
-        btn_text: widget?.btn_text || '内网手册',
-        btn_logo: widget?.btn_logo || '',
-        modal_position: widget?.modal_position || 'follow',
-        catalog_visible: widget?.catalog_visible === false ? '0' : '1',
-        placeholder: widget?.placeholder || '',
-        disclaimer: widget?.disclaimer || '',
-        copyright_hide_enabled:
-          widget?.copyright_hide_enabled === true ? '1' : '0',
-        copyright_info: widget?.copyright_info || '',
-        recommend_questions: widget?.recommend_questions || [],
-        // recommend_node_ids:  widget?.recommend_node_ids || [],
+    if (!kbId) return;
+    const controller = new AbortController();
+    setLoadFailed(false);
+    setDetail(null);
+    getApiV1AppDetail(
+      { kb_id: kbId, type: String(DomainAppType.AppTypeWidget) },
+      { signal: controller.signal },
+    )
+      .then(res => {
+        if (controller.signal.aborted) return;
+        if (
+          !res?.id ||
+          res.kb_id !== kbId ||
+          res.type !== DomainAppType.AppTypeWidget ||
+          !res.settings?.widget_bot_settings
+        ) {
+          setLoadFailed(true);
+          return;
+        }
+        setDetail(res);
+        const widget = res.settings?.widget_bot_settings;
+        reset({
+          is_open: widget?.is_open ? 1 : 0,
+          theme_mode: widget?.theme_mode || 'light',
+          btn_style: widget?.btn_style || 'side_sticky',
+          btn_id: widget?.btn_id || '',
+          btn_position: widget?.btn_position || 'bottom_right',
+          btn_text: widget?.btn_text || '内网手册',
+          btn_logo: widget?.btn_logo || '',
+          modal_position: widget?.modal_position || 'follow',
+          catalog_visible: widget?.catalog_visible === false ? '0' : '1',
+          placeholder: widget?.placeholder || '',
+          disclaimer: widget?.disclaimer || '',
+          copyright_hide_enabled:
+            widget?.copyright_hide_enabled === true ? '1' : '0',
+          copyright_info: widget?.copyright_info || '',
+          recommend_questions: widget?.recommend_questions || [],
+          // recommend_node_ids:  widget?.recommend_node_ids || [],
+        });
+        setIsEdit(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadFailed(true);
       });
-      setIsEnabled(res.settings?.widget_bot_settings?.is_open ? true : false);
-    });
-  };
+    return () => controller.abort();
+  }, [kbId, reload, reset]);
 
-  const onSubmit = handleSubmit(data => {
-    if (!detail) return;
-    putApiV1App(
-      { id: detail.id! },
-      {
-        kb_id,
-        settings: {
-          widget_bot_settings: {
-            // 保留当前表单不编辑的搜索模式、默认标签等历史配置。
-            ...detail.settings?.widget_bot_settings,
-            ...data,
-            is_open: data.is_open === 1 ? true : false,
-            copyright_hide_enabled:
-              data.copyright_hide_enabled === '1' ? true : false,
-            catalog_visible: data.catalog_visible === '1' ? true : false,
-          },
-        },
-      },
-    ).then(() => {
+  const onSubmit = handleSubmit(async data => {
+    if (!kbId || !detail?.id || detail.kb_id !== kbId || isSubmitting) return;
+    const widget = {
+      ...detail.settings?.widget_bot_settings,
+      ...data,
+      is_open: data.is_open === 1,
+      copyright_hide_enabled: data.copyright_hide_enabled === '1',
+      catalog_visible: data.catalog_visible === '1',
+    };
+    try {
+      await putApiV1App(
+        { id: detail.id },
+        { kb_id: kbId, settings: { widget_bot_settings: widget } },
+      );
       message.success('保存成功');
       setIsEdit(false);
-      getDetail();
-      reset();
-    });
+      setReload(value => value + 1);
+    } catch {
+      // 请求拦截器已提示错误，保留表单以便重试。
+      setIsEdit(true);
+    }
   });
 
-  useEffect(() => {
-    getDetail();
-  }, [kb]);
+  if (loadFailed || !kbId) {
+    return (
+      <Box>
+        无法读取网页挂件配置，请检查知识库和设置权限。
+        <Button onClick={() => setReload(value => value + 1)}>重试</Button>
+      </Box>
+    );
+  }
+  if (!detail) return <Box>正在加载网页挂件配置…</Box>;
 
   return (
-    <SettingCardItem title='网页挂件' isEdit={isEdit} onSubmit={onSubmit}>
-      <Stack spacing={3}>
+    <SettingCardItem
+      title='网页挂件'
+      isEdit={isEdit && !isSubmitting}
+      onSubmit={onSubmit}
+    >
+      <Stack spacing={3} inert={isSubmitting}>
         <FormItem label='网页挂件'>
           <Controller
             control={control}
@@ -162,7 +170,6 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
                 {...field}
                 onChange={e => {
                   field.onChange(+e.target.value as 1 | 0);
-                  setIsEnabled((+e.target.value as 1 | 0) === 1);
                   setIsEdit(true);
                 }}
               >
@@ -204,11 +211,11 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
                   }}
                 >
                   <IconJinggao sx={{ fontSize: 16 }} />
-                  未配置域名，可在
+                  请在
                   <Box component={'span'} sx={{ fontWeight: 500 }}>
-                    门户网站 / 服务监听方式
+                    门户网站 / 网站基本信息
                   </Box>{' '}
-                  中配置
+                  中配置有效的阅读站网址绝对路径前缀
                 </Stack>
               )}
             </FormItem>

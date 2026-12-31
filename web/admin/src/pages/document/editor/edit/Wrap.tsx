@@ -6,35 +6,56 @@ import { V1NodeDetailResp } from '@/request/types';
 import { useAppSelector } from '@/store';
 import { completeIncompleteLinks } from '@/utils';
 import {
-  EditorMarkdown,
   MarkdownEditorRef,
   TocList,
   useTiptap,
   UseTiptapReturn,
 } from '@ctzhian/tiptap';
 import { message } from '@ctzhian/ui';
-import { Box, Stack, TextField, Tooltip } from '@mui/material';
+import { Box, Button, Stack, TextField, Tooltip } from '@mui/material';
 import { IconAShijian2, IconTianjiawendang, IconZiti } from '@panda-wiki/icons';
 import IconPageview1 from '@panda-wiki/icons/IconPageview1';
 import dayjs from 'dayjs';
 import { debounce } from 'lodash-es';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  useLocation,
-  useNavigate,
-  useOutletContext,
-  useParams,
-} from 'react-router-dom';
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { WrapContext } from '..';
 import DocReferenceModal from './DocReferenceModal';
 import FullTextEditor from './FullTextEditor';
 import Header from './Header';
+import MarkdownSource from './MarkdownSource';
 import Toc from './Toc';
 import Toolbar from './Toolbar';
 
 interface WrapProps {
   detail: V1NodeDetailResp;
 }
+
+type Body = { content: string; type: 'html' | 'md' };
+
+type AceContainer = HTMLElement & {
+  env?: {
+    editor?: {
+      getValue: () => string;
+      on: (event: 'change', listener: () => void) => void;
+      off: (event: 'change', listener: () => void) => void;
+    };
+  };
+};
+
+const countCharacters = (editor: UseTiptapReturn['editor']) => {
+  const storage = editor.storage as typeof editor.storage & {
+    characterCount: { characters: () => number };
+  };
+  return storage.characterCount.characters();
+};
 
 const getNodeIdFromDocRefHref = (href: string) => {
   const trimmedHref = href.trim();
@@ -60,28 +81,45 @@ const getNodeIdFromDocRefHref = (href: string) => {
 };
 
 const Wrap = ({ detail: defaultDetail }: WrapProps) => {
-  const { id = '' } = useParams();
-  const navigate = useNavigate();
   const { license, kb_id } = useAppSelector(state => state.config);
 
-  const state = useLocation().state as { node?: V1NodeDetailResp };
   const {
     catalogOpen,
     setCatalogOpen,
     nodeDetail,
     setNodeDetail,
     onSave,
-    catalogData,
+    navigateAfterSave,
+    dirtyRef,
     saveCurrentDocRef,
   } = useOutletContext<WrapContext>();
 
   const storageTocOpen = localStorage.getItem('toc-open');
 
   const markdownEditorRef = useRef<MarkdownEditorRef>(null);
+  const sourceContainer = useRef<HTMLDivElement>(null);
+  const listeningToAce = useRef(false);
+  const previewRef = useRef<UseTiptapReturn['editor'] | null>(null);
+  const [sourceHeadings, setSourceHeadings] = useState<TocList>([]);
 
-  const isMarkdown = useMemo(() => {
-    return defaultDetail.meta?.content_type === 'md';
-  }, [defaultDetail.meta?.content_type]);
+  const [source, setSource] = useState<string | null>(null);
+  const sourceMode = source !== null;
+  const saved = useRef<Body>({
+    type: defaultDetail.meta?.content_type === 'md' ? 'md' : 'html',
+    content: defaultDetail.content ?? '',
+  });
+  // 只切换视图时沿用原始字节，不把 Tiptap 规范化的输出当作用户修改。
+  const draft = useRef(saved.current);
+  const richBase = useRef({ html: '', body: saved.current });
+  const sourceBase = useRef({ markdown: '', body: saved.current });
+  const richTouched = useRef(false);
+  const saving = useRef<Promise<void> | null>(null);
+  const mounted = useRef(false);
+  const uploads = useRef(0);
+  const detailRef = useRef(defaultDetail);
+  useLayoutEffect(() => {
+    if (nodeDetail) detailRef.current = nodeDetail;
+  }, [nodeDetail]);
 
   const [title, setTitle] = useState(nodeDetail?.name || defaultDetail.name);
   const [summary, setSummary] = useState(
@@ -92,54 +130,83 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
   const [fixedToc, setFixedToc] = useState(!!storageTocOpen);
   const [docReferenceOpen, setDocReferenceOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const initialStateRef = useRef({
-    content: defaultDetail.content || '',
-    summary: defaultDetail.meta?.summary || '',
-    emoji: defaultDetail.meta?.emoji || '',
-  });
+  const pendingMeta = useRef<
+    Pick<V1NodeDetailResp, 'name'> & {
+      summary?: string;
+      emoji?: string;
+    }
+  >({});
+
+  const syncDirty = useCallback(
+    (finishing = false) => {
+      const dirty =
+        (!finishing && !!saving.current) ||
+        uploads.current > 0 ||
+        Object.keys(pendingMeta.current).length > 0 ||
+        draft.current.type !== saved.current.type ||
+        draft.current.content !== saved.current.content;
+      dirtyRef.current = dirty;
+      setIsEditing(dirty);
+      return dirty;
+    },
+    [dirtyRef],
+  );
 
   const isBusiness = useMemo(() => {
     return BUSINESS_VERSION_PERMISSION.includes(license.edition!);
   }, [license]);
 
-  const debouncedUpdateSummary = useCallback(
-    debounce((newSummary: string) => {
-      putApiV1NodeDetail({
-        id: defaultDetail.id!,
-        kb_id: defaultDetail.kb_id!,
-        nav_id: defaultDetail.nav_id || '',
-        summary: newSummary,
-      }).then(() => {
-        updateDetail({
-          meta: {
-            ...nodeDetail?.meta,
-            summary: newSummary,
-          },
-        });
-      });
-    }, 500),
-    [defaultDetail.id, defaultDetail.kb_id],
+  const updateDetail = useCallback(
+    (value: V1NodeDetailResp) => {
+      detailRef.current = {
+        ...detailRef.current,
+        updated_at: dayjs().format('YYYY-MM-DD HH:mm:ss'),
+        status: 1,
+        ...value,
+      };
+      setNodeDetail(detailRef.current);
+    },
+    [setNodeDetail],
   );
 
-  const debouncedUpdateTitle = useCallback(
-    debounce((newTitle: string) => {
-      putApiV1NodeDetail({
-        id: defaultDetail.id!,
-        kb_id: defaultDetail.kb_id!,
-        nav_id: defaultDetail.nav_id || '',
-        name: newTitle,
+  const metaRequest = useRef<Promise<void> | null>(null);
+  const saveMeta = useCallback(async () => {
+    while (metaRequest.current) await metaRequest.current;
+    const fields = pendingMeta.current;
+    if (!mounted.current || !Object.keys(fields).length) return;
+    metaRequest.current = putApiV1NodeDetail({
+      id: defaultDetail.id!,
+      kb_id: defaultDetail.kb_id!,
+      ...(defaultDetail.nav_id && { nav_id: defaultDetail.nav_id }),
+      ...fields,
+    })
+      .then(() => {
+        if (!mounted.current) return;
+        if (pendingMeta.current === fields) pendingMeta.current = {};
+        syncDirty();
+      })
+      .catch(error => {
+        message.error('文档信息保存失败，请重试');
+        throw error;
+      })
+      .finally(() => {
+        metaRequest.current = null;
       });
-    }, 500),
-    [defaultDetail.id, defaultDetail.kb_id],
+    await metaRequest.current;
+  }, [defaultDetail, syncDirty]);
+
+  const debounceMeta = useMemo(
+    () =>
+      debounce(() => {
+        if (!saving.current) void saveMeta().catch(console.error);
+      }, 500),
+    [saveMeta],
   );
 
-  const updateDetail = (value: V1NodeDetailResp) => {
-    setNodeDetail({
-      ...nodeDetail,
-      updated_at: dayjs().format('YYYY-MM-DD HH:mm:ss'),
-      status: 1,
-      ...value,
-    });
+  const editMeta = (fields: typeof pendingMeta.current) => {
+    pendingMeta.current = { ...pendingMeta.current, ...fields };
+    syncDirty();
+    debounceMeta();
   };
 
   const handleUpload = async (
@@ -150,13 +217,20 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('kb_id', defaultDetail.kb_id || kb_id);
-    const { key } = await uploadFile(formData, {
-      onUploadProgress: ({ progress }) => {
-        onProgress?.({ progress: progress / 100 });
-      },
-      abortSignal,
-    });
-    return Promise.resolve('/static-file/' + key);
+    uploads.current++;
+    syncDirty();
+    try {
+      const { key } = await uploadFile(formData, {
+        onUploadProgress: ({ progress }) => {
+          onProgress?.({ progress: progress / 100 });
+        },
+        abortSignal,
+      });
+      return '/static-file/' + key;
+    } finally {
+      uploads.current--;
+      if (mounted.current) syncDirty();
+    }
   };
 
   const handleTocUpdate = (toc: TocList) => {
@@ -170,22 +244,31 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
   };
 
   const handleUpdate = ({ editor }: { editor: UseTiptapReturn['editor'] }) => {
-    setCharacterCount((editor.storage as any).characterCount.characters());
-    checkIfEdited();
+    if (previewRef.current || !mounted.current) return;
+    setCharacterCount(countCharacters(editor));
+    const html = editor.getHTML();
+    if (!richTouched.current) {
+      richBase.current.html = html;
+      return;
+    }
+    draft.current =
+      html === richBase.current.html
+        ? richBase.current.body
+        : { type: 'html', content: html };
+    syncDirty();
   };
 
   const editorRef = useTiptap({
-    editable: !isMarkdown,
-    contentType: isMarkdown ? 'markdown' : 'html',
+    editable: true,
+    contentType:
+      defaultDetail.meta?.content_type === 'md' ? 'markdown' : 'html',
     immediatelyRender: true,
-    content: defaultDetail.content,
+    content: defaultDetail.content ?? '',
     baseUrl: window.__BASENAME__ || '',
     exclude: ['invisibleCharacters', 'youtube', 'mention', 'aiWriting'],
     onCreate: ({ editor: tiptapEditor }) => {
-      const characterCount = (
-        tiptapEditor.storage as any
-      ).characterCount.characters();
-      setCharacterCount(characterCount);
+      richBase.current.html = tiptapEditor.getHTML();
+      setCharacterCount(countCharacters(tiptapEditor));
     },
     onError: handleError,
     onUpload: handleUpload,
@@ -222,83 +305,142 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
   const handleExport = useCallback(
     async (type: string) => {
       if (type === 'html') {
-        const value = editorRef.getHTML() || '';
+        const value = previewRef.current?.getHTML() ?? editorRef.getHTML();
         exportFile(value, type);
       } else if (type === 'md') {
-        if (isMarkdown) {
-          const value = nodeDetail?.content || '';
-          exportFile(value, type);
+        if (draft.current.type === 'md') {
+          exportFile(draft.current.content, type);
         } else if (editorRef) {
           const value = editorRef.getMarkdown() || '';
           exportFile(value, type);
         }
       }
     },
-    [editorRef, nodeDetail?.content, nodeDetail?.name, isMarkdown],
+    [editorRef, nodeDetail?.name],
   );
 
-  const checkIfEdited = useCallback(() => {
-    if (editorRef) {
-      let value = nodeDetail?.content || '';
-      if (!isMarkdown) {
-        value = editorRef.getContent() || '';
-      }
-      const currentSummary = summary;
-      const currentEmoji = nodeDetail?.meta?.emoji || '';
-      const hasChanges =
-        value !== initialStateRef.current.content ||
-        currentSummary !== initialStateRef.current.summary ||
-        currentEmoji !== initialStateRef.current.emoji;
-
-      setIsEditing(hasChanges);
+  const switchMode = () => {
+    if (uploads.current || saving.current) {
+      message.warning('请等待上传或保存完成后再切换');
+      return;
     }
-  }, [
-    editorRef,
-    summary,
-    nodeDetail?.meta?.emoji,
-    nodeDetail?.content,
-    isMarkdown,
-  ]);
+    const body = draft.current;
+    try {
+      if (!sourceMode) {
+        if (
+          body.type === 'html' &&
+          !window.confirm(
+            '生成 Markdown 源码可能丢失图片布局、表格样式等富文本格式。仅查看不会改写文档，是否继续？',
+          )
+        )
+          return;
+        const markdown =
+          body.type === 'md' ? body.content : editorRef.getMarkdown();
+        sourceBase.current = { markdown, body };
+        setSource(markdown);
+      } else {
+        if (body !== sourceBase.current.body) {
+          richTouched.current = false;
+          editorRef.setContent(body.content, 'markdown');
+          richBase.current = { html: editorRef.getHTML(), body };
+          setCharacterCount(countCharacters(editorRef.editor));
+        }
+        setSource(null);
+      }
+    } catch (error) {
+      console.error(error);
+      message.error('格式转换失败，已保留当前内容');
+    }
+  };
 
-  const changeCatalogItem = useCallback(() => {
-    if (editorRef && editorRef.editor) {
-      let content = nodeDetail?.content || '';
-      if (!isMarkdown) {
-        content = editorRef.getContent();
+  const changeSource = useCallback(
+    (value: string) => {
+      if (!mounted.current) return;
+      const base = sourceBase.current;
+      draft.current =
+        value.replace(/\r\n?/g, '\n') === base.markdown.replace(/\r\n?/g, '\n')
+          ? base.body
+          : { type: 'md', content: value };
+      setSource(value);
+      syncDirty();
+    },
+    [syncDirty],
+  );
+
+  useLayoutEffect(() => {
+    if (!sourceMode) return;
+    // EditorMarkdown 用 setTimeout 转发 onAceChange。直接订阅已挂载的
+    // Ace 实例，同步更新正文和 dirtyRef，避免立即保存、切换或跳转读到旧值。
+    const ace = sourceContainer.current?.querySelector<AceContainer>(
+      '#project-doc-editor',
+    )?.env?.editor;
+    if (!ace) return;
+    const onChange = () => changeSource(ace.getValue());
+    listeningToAce.current = true;
+    ace.on('change', onChange);
+    return () => {
+      ace.off('change', onChange);
+      listeningToAce.current = false;
+    };
+  }, [sourceMode, changeSource]);
+
+  const saveDocument = useCallback(async () => {
+    if (uploads.current) {
+      message.warning('文件正在上传，请等待上传完成后再保存');
+      throw new Error('文件正在上传');
+    }
+    if (saving.current) return saving.current;
+    const body = draft.current;
+    if (body.type !== saved.current.type) {
+      const warning =
+        body.type === 'html'
+          ? '所见即所得编辑将把 Markdown 原文转换为 HTML，以保留图片和表格等富文本样式。原始 Markdown 语法可能丢失，确认保存？'
+          : '将转换为 Markdown 保存，图片布局、表格样式等富文本格式可能丢失，确认保存？';
+      if (!window.confirm(warning)) throw new Error('已取消格式转换');
+    }
+    debounceMeta.cancel();
+    saving.current = (async () => {
+      await saveMeta();
+      if (!mounted.current) throw new Error('文档已关闭');
+      if (Object.keys(pendingMeta.current).length || uploads.current) {
+        message.warning('文档仍在编辑或上传中，请稍后再次保存');
+        throw new Error('存在未保存的修改');
+      }
+      if (
+        body.type !== saved.current.type ||
+        body.content !== saved.current.content
+      ) {
+        await onSave(body.content, body.type);
+        if (!mounted.current) throw new Error('文档已关闭');
+        saved.current = body;
         updateDetail({
-          content: content,
+          content: body.content,
+          meta: { ...detailRef.current.meta, content_type: body.type },
         });
       }
-      onSave(content);
-      initialStateRef.current = {
-        content: content,
-        summary: summary,
-        emoji: nodeDetail?.meta?.emoji || '',
-      };
-      setIsEditing(false);
-    }
-  }, [
-    id,
-    editorRef,
-    onSave,
-    summary,
-    nodeDetail?.meta?.emoji,
-    nodeDetail?.content,
-    isMarkdown,
-  ]);
+      if (syncDirty(true)) {
+        message.warning('保存期间有新的修改，请再次保存');
+        throw new Error('存在未保存的修改');
+      }
+    })().finally(() => {
+      saving.current = null;
+      if (mounted.current) syncDirty();
+    });
+    return saving.current;
+  }, [debounceMeta, onSave, saveMeta, syncDirty, updateDetail]);
 
   const handleGlobalKeydown = useCallback(
     (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key === 's') {
         event.preventDefault();
-        changeCatalogItem();
+        void saveDocument().catch(console.error);
       }
       if ((event.ctrlKey || event.metaKey) && event.key === 'b') {
         event.preventDefault();
         setCatalogOpen(!catalogOpen);
       }
     },
-    [changeCatalogItem, catalogOpen, setCatalogOpen],
+    [saveDocument, catalogOpen, setCatalogOpen],
   );
 
   const renderEditorTitleEmojiSummary = () => {
@@ -316,21 +458,8 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
             iconSx={{ fontSize: 28 }}
             value={nodeDetail?.meta?.emoji}
             onChange={value => {
-              putApiV1NodeDetail({
-                id: defaultDetail.id!,
-                kb_id: defaultDetail.kb_id!,
-                nav_id: defaultDetail.nav_id || '',
-                emoji: value,
-              }).then(() => {
-                updateDetail({
-                  meta: {
-                    ...nodeDetail?.meta,
-                    emoji: value,
-                  },
-                });
-                // 延迟检查以确保状态已更新
-                setTimeout(() => checkIfEdited(), 0);
-              });
+              updateDetail({ meta: { ...nodeDetail?.meta, emoji: value } });
+              editMeta({ emoji: value });
             }}
           />
           <TextField
@@ -358,7 +487,7 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
               updateDetail({
                 name: e.target.value,
               });
-              debouncedUpdateTitle(e.target.value);
+              editMeta({ name: e.target.value });
             }}
           />
         </Stack>
@@ -409,7 +538,9 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
               }}
               onClick={() => {
                 if (isBusiness) {
-                  navigate(`/doc/editor/history/${defaultDetail.id}`);
+                  void navigateAfterSave(
+                    `/doc/editor/history/${defaultDetail.id}`,
+                  );
                 }
               }}
             >
@@ -427,7 +558,7 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
             sx={{ fontSize: 12, color: 'text.tertiary' }}
           >
             <IconZiti sx={{ fontSize: 12 }} />
-            {characterCount} 字
+            {sourceMode ? source.length : characterCount} 字
           </Stack>
           <Stack
             direction={'row'}
@@ -475,7 +606,10 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
             }}
             onChange={e => {
               setSummary(e.target.value);
-              debouncedUpdateSummary(e.target.value);
+              updateDetail({
+                meta: { ...nodeDetail?.meta, summary: e.target.value },
+              });
+              editMeta({ summary: e.target.value });
             }}
           />
         </Box>
@@ -483,25 +617,20 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
     );
   };
 
-  useEffect(() => {
-    setSummary(nodeDetail?.meta?.summary || '');
-  }, [nodeDetail]);
-
-  // 当summary变化时检查是否有编辑
-  useEffect(() => {
-    checkIfEdited();
-  }, [summary]);
-
-  useEffect(() => {
-    setTitle(defaultDetail?.name || '');
-    setSummary(defaultDetail?.meta?.summary || '');
-    initialStateRef.current = {
-      content: defaultDetail.content || '',
-      summary: defaultDetail.meta?.summary || '',
-      emoji: defaultDetail.meta?.emoji || '',
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      debounceMeta.cancel();
     };
-    setIsEditing(false);
-  }, [defaultDetail]);
+  }, [debounceMeta]);
+
+  useLayoutEffect(() => {
+    saveCurrentDocRef.current = saveDocument;
+    return () => {
+      saveCurrentDocRef.current = null;
+    };
+  }, [saveCurrentDocRef, saveDocument]);
 
   useEffect(() => {
     document.addEventListener('keydown', handleGlobalKeydown);
@@ -511,135 +640,21 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
   }, [handleGlobalKeydown]);
 
   useEffect(() => {
-    if (state && state.node && editorRef.editor) {
-      const newContent = state.node.content || nodeDetail?.content || '';
-      const newSummary =
-        state.node.meta?.summary || nodeDetail?.meta?.summary || '';
-      const newEmoji = state.node.meta?.emoji || nodeDetail?.meta?.emoji || '';
-      updateDetail({
-        name: state.node.name || nodeDetail?.name || '',
-        meta: {
-          summary: newSummary,
-          emoji: newEmoji,
-        },
-        content: newContent,
-      });
-      editorRef.setContent(newContent);
-      initialStateRef.current = {
-        content: newContent,
-        summary: newSummary,
-        emoji: newEmoji,
-      };
-      setIsEditing(false);
-      navigate(`/doc/editor/${defaultDetail.id}`);
-    }
-  }, [state, editorRef.editor]);
-
-  useEffect(() => {
-    const handleTabClose = () => {
-      if (isEditing) {
-        let content = nodeDetail?.content || '';
-        if (!isMarkdown) {
-          content = editorRef.getContent();
-          updateDetail({
-            content: content,
-          });
-        }
-        onSave(content);
-        // 更新初始状态引用
-        initialStateRef.current = {
-          content: content,
-          summary: summary,
-          emoji: nodeDetail?.meta?.emoji || '',
-        };
-      }
-    };
     const handleVisibilityChange = () => {
-      if (document.hidden && isEditing) {
-        let content = nodeDetail?.content || '';
-        if (!isMarkdown) {
-          content = editorRef.getContent();
-          updateDetail({
-            content: content,
-          });
-        }
-        onSave(content);
-        // 更新初始状态引用
-        initialStateRef.current = {
-          content: content,
-          summary: summary,
-          emoji: nodeDetail?.meta?.emoji || '',
-        };
+      // 隐藏标签页时不能代替用户确认格式转换。
+      if (
+        document.hidden &&
+        dirtyRef.current &&
+        !uploads.current &&
+        draft.current.type === saved.current.type
+      ) {
+        void saveDocument().catch(console.error);
       }
     };
-    window.addEventListener('beforeunload', handleTabClose);
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      window.removeEventListener('beforeunload', handleTabClose);
+    return () =>
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [
-    editorRef,
-    isEditing,
-    summary,
-    nodeDetail?.meta?.emoji,
-    nodeDetail?.content,
-    isMarkdown,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      if (editorRef) editorRef.editor.destroy();
-    };
-  }, []);
-
-  useEffect(() => {
-    saveCurrentDocRef.current = async () => {
-      if (editorRef?.editor) {
-        let content = nodeDetail?.content || '';
-        if (!isMarkdown) {
-          content = editorRef.getContent();
-          updateDetail({ content });
-        }
-        await onSave(content);
-        initialStateRef.current = {
-          content: content,
-          summary: summary,
-          emoji: nodeDetail?.meta?.emoji || '',
-        };
-        setIsEditing(false);
-      }
-    };
-    return () => {
-      saveCurrentDocRef.current = null;
-    };
-  }, [
-    editorRef,
-    isMarkdown,
-    nodeDetail?.content,
-    nodeDetail?.meta?.emoji,
-    onSave,
-    summary,
-    saveCurrentDocRef,
-  ]);
-
-  useEffect(() => {
-    if (id !== defaultDetail.id) {
-      // 检查当前文档是否存在于目录数据中（避免保存已删除的文档）
-      const checkDocExists = (items: typeof catalogData): boolean => {
-        for (const item of items) {
-          if (item.id === defaultDetail.id) return true;
-          if (item.children && checkDocExists(item.children)) return true;
-        }
-        return false;
-      };
-
-      // 只有文档存在时才执行保存
-      if (checkDocExists(catalogData)) {
-        changeCatalogItem();
-      }
-    }
-  }, [id, catalogData, defaultDetail.id, changeCatalogItem]);
+  }, [dirtyRef, saveDocument]);
 
   // 拦截编辑器中文档引用链接的点击，将 /node/{id} 重定向到 /doc/editor/{id}
   useEffect(() => {
@@ -669,7 +684,7 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        navigate(`/doc/editor/${nodeId}`);
+        void navigateAfterSave(`/doc/editor/${nodeId}`);
       }
     };
 
@@ -679,7 +694,11 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
       window.removeEventListener('click', handleDocRefClick, true);
       document.removeEventListener('click', handleDocRefClick, true);
     };
-  }, [navigate]);
+  }, [navigateAfterSave]);
+
+  const markRichInteraction = () => {
+    richTouched.current = true;
+  };
 
   return (
     <>
@@ -698,32 +717,29 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
           edit={isEditing}
           detail={nodeDetail!}
           updateDetail={updateDetail}
-          handleSave={async () => {
-            if (editorRef) {
-              let content = nodeDetail?.content || '';
-              if (!isMarkdown) {
-                content = editorRef.getContent();
-                updateDetail({
-                  content: content,
-                });
-              }
-              await onSave(content);
-              initialStateRef.current = {
-                content: content,
-                summary: summary,
-                emoji: nodeDetail?.meta?.emoji || '',
-              };
-              setIsEditing(false);
-            }
-          }}
+          handleSave={saveDocument}
           handleExport={handleExport}
         />
-        {!isMarkdown && (
-          <Toolbar
-            editorRef={editorRef}
-            handleDocReference={() => setDocReferenceOpen(true)}
-          />
-        )}
+        <Stack direction='row' alignItems='center' sx={{ height: 46, px: 1 }}>
+          <Button
+            variant='contained'
+            onClick={switchMode}
+            sx={{ flexShrink: 0 }}
+          >
+            {sourceMode ? '返回所见即所得' : 'Markdown 源码'}
+          </Button>
+          {sourceMode ? (
+            <Box sx={{ ml: 2, color: 'text.secondary', fontSize: 13 }}>
+              修改源码后将以 Markdown 格式保存
+            </Box>
+          ) : (
+            <Toolbar
+              editorRef={editorRef}
+              onInteraction={markRichInteraction}
+              handleDocReference={() => setDocReferenceOpen(true)}
+            />
+          )}
+        </Stack>
       </Box>
       <Box
         sx={{ ...(fixedToc && { display: 'flex' }) }}
@@ -732,7 +748,7 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
             return;
           }
           if (
-            isMarkdown &&
+            sourceMode &&
             (event.ctrlKey || event.metaKey) &&
             event.key === 'b'
           ) {
@@ -741,10 +757,11 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
           event.stopPropagation();
         }}
       >
-        {isMarkdown ? (
+        {sourceMode ? (
           <Box
+            ref={sourceContainer}
             sx={{
-              mt: '56px',
+              mt: '102px',
               px: 10,
               pt: 4,
               pb: 3,
@@ -752,35 +769,33 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
             }}
           >
             <Box>{renderEditorTitleEmojiSummary()}</Box>
-            <EditorMarkdown
-              ref={markdownEditorRef}
-              editor={editorRef.editor}
-              value={nodeDetail?.content || ''}
+            <MarkdownSource
+              editorRef={markdownEditorRef}
+              previewRef={previewRef}
+              value={source}
               onUpload={handleUpload}
-              placeholder='请输入文档内容'
-              onAceChange={value => {
-                updateDetail({
-                  content: value,
-                });
+              onChange={value => {
+                if (!listeningToAce.current) changeSource(value);
               }}
-              height='calc(100vh - 127px)'
+              onTocUpdate={setSourceHeadings}
             />
           </Box>
         ) : (
           <FullTextEditor
             editor={editorRef.editor}
+            onInteraction={markRichInteraction}
             fixed={fixedToc}
             header={renderEditorTitleEmojiSummary()}
           />
         )}
       </Box>
       <Toc
-        headings={headings}
+        headings={sourceMode ? sourceHeadings : headings}
         fixed={fixedToc}
-        isMarkdown={isMarkdown}
+        isMarkdown={sourceMode}
         setFixed={setFixedToc}
         scrollToHeading={
-          isMarkdown
+          sourceMode
             ? headingText =>
                 markdownEditorRef.current?.scrollToHeading(headingText)
             : undefined

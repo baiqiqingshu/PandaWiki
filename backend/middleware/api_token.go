@@ -7,5 +7,5 @@ import (
 )
 
 type APITokenRepository interface {
-	GetByTokenWithCache(ctx context.Context, token string) (*domain.APIToken, error)
+	GetByToken(ctx context.Context, token string) (*domain.APIToken, error)
 }

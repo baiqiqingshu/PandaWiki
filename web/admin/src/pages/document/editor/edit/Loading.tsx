@@ -33,10 +33,10 @@ const LoadingEditorWrap = () => {
           edit={false}
           detail={{}}
           updateDetail={() => {}}
-          handleSave={() => {}}
+          handleSave={() => Promise.resolve()}
           handleExport={() => {}}
         />
-        <Toolbar editorRef={editorRef} />
+        <Toolbar editorRef={editorRef} onInteraction={() => {}} />
       </Box>
       <Box>
         <Box

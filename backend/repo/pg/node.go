@@ -33,6 +33,9 @@ func NewNodeRepository(db *pg.DB, logger *log.Logger) *NodeRepository {
 }
 
 func (r *NodeRepository) Create(ctx context.Context, req *domain.CreateNodeReq, userId string) (string, error) {
+	if err := domain.ValidateNodeContentType(req.ContentType); err != nil {
+		return "", err
+	}
 	nodeIDStr := req.ID
 	if nodeIDStr == "" {
 		nodeID, err := uuid.NewV7()
@@ -191,6 +194,9 @@ func (r *NodeRepository) GetNodeReleasePublisherMap(ctx context.Context, kbID st
 }
 
 func (r *NodeRepository) UpdateNodeContent(ctx context.Context, req *domain.UpdateNodeReq, userId string) error {
+	if err := domain.ValidateNodeContentType(req.ContentType); err != nil {
+		return err
+	}
 	// Use transaction to ensure data consistency
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Get current node data with row-level lock
@@ -256,14 +262,14 @@ func (r *NodeRepository) UpdateNodeContent(ctx context.Context, req *domain.Upda
 				metaUpdated = true
 			}
 
-			// Compare and update ContentType
-			if currentNode.Meta.ContentType == "" { // can only modify content_type if it was empty before
-				if req.ContentType != nil && *req.ContentType != currentNode.Meta.ContentType {
-					// Second jsonb_set: jsonb_set(previous_expr, '{content_type}', to_jsonb(?::text))
-					metaExpr = "jsonb_set(" + metaExpr + ", '{content_type}', to_jsonb(?::text))"
-					args = append(args, *req.ContentType) // Second parameter for content_type
-					metaUpdated = true
+			if req.ContentType != nil && *req.ContentType != "" && *req.ContentType != currentNode.Meta.ContentType {
+				// Check the locked row: an omitted body must not reinterpret existing content.
+				if req.Content == nil && currentNode.Content != "" {
+					return domain.ErrNodeContentRequired
 				}
+				metaExpr = "jsonb_set(" + metaExpr + ", '{content_type}', to_jsonb(?::text))"
+				args = append(args, *req.ContentType)
+				metaUpdated = true
 			}
 
 			if metaUpdated {
@@ -805,7 +811,7 @@ func (r *NodeRepository) GetNodeReleaseListByKBID(ctx context.Context, kbID stri
 		Where("kb_release_node_releases.kb_id = ?", kbID).
 		Where("kb_release_node_releases.release_id = ?", kbRelease.ID).
 		Where("nodes.permissions->>'visible' != ?", consts.NodeAccessPermClosed).
-		Select("node_releases.node_id as id, node_releases.name, node_releases.type, node_releases.parent_id, nodes.position, node_releases.meta->>'emoji' as emoji, node_releases.updated_at, nodes.permissions, nodes.meta, kb_release_node_releases.nav_id")
+		Select("node_releases.node_id as id, node_releases.name, node_releases.type, node_releases.parent_id, nodes.position, node_releases.meta->>'emoji' as emoji, node_releases.updated_at, nodes.permissions, node_releases.meta, kb_release_node_releases.nav_id")
 
 	if err := qs.Find(&nodes).Error; err != nil {
 		return nil, err

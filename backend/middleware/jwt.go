@@ -87,13 +87,20 @@ func (m *JWTMiddleware) validateAPIToken(c echo.Context, token string, next echo
 		})
 	}
 
-	apiToken, err := m.apiTokenRepo.GetByTokenWithCache(c.Request().Context(), token)
+	apiToken, err := m.apiTokenRepo.GetByToken(c.Request().Context(), token)
 	if err != nil || apiToken == nil {
 		m.logger.Error("failed to get API token", log.Error(err))
 		return c.JSON(http.StatusUnauthorized, domain.PWResponse{
 			Success: false,
 			Message: "Unauthorized",
 		})
+	}
+
+	// 签发者失去管理权限后，不再接受其签发的令牌。
+	valid, err := m.userAccessRepo.ValidateKBPerm(apiToken.KbId, apiToken.UserID, consts.UserKBPermissionFullControl)
+	if err != nil || !valid {
+		m.logger.Warn("API token issuer no longer authorized", log.Error(err))
+		return c.JSON(http.StatusUnauthorized, domain.PWResponse{Message: "Unauthorized"})
 	}
 
 	ctx := context.WithValue(c.Request().Context(), domain.CtxAuthInfoKey, &domain.CtxAuthInfo{
@@ -248,10 +255,12 @@ func (m *JWTMiddleware) MustGetUserID(c echo.Context) (string, bool) {
 }
 
 func GetKbID(c echo.Context) (string, error) {
+	path := c.Request().URL.Path
+	useID := strings.Contains(path, "knowledge_base") && !strings.Contains(path, "knowledge_base/user")
 	switch c.Request().Method {
 	case http.MethodGet, http.MethodDelete:
 		var kbId string
-		if strings.Contains(c.Request().URL.Path, "knowledge_base") {
+		if useID {
 			kbId = c.QueryParam("id")
 			if kbId != "" {
 				return kbId, nil
@@ -276,7 +285,7 @@ func GetKbID(c echo.Context) (string, error) {
 
 		var m map[string]interface{}
 		if err := json.Unmarshal(bodyBytes, &m); err == nil {
-			if strings.Contains(c.Request().URL.Path, "knowledge_base") {
+			if useID {
 				if id, exists := m["id"].(string); exists && id != "" {
 					return id, nil
 				}

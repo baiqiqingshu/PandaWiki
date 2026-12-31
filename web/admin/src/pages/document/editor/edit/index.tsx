@@ -1,6 +1,7 @@
 import { getApiV1NodeDetail } from '@/request/Node';
 import { V1NodeDetailResp } from '@/request/types';
 import { useAppSelector } from '@/store';
+import { message } from '@ctzhian/ui';
 import { Box } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { useOutletContext, useParams } from 'react-router-dom';
@@ -12,32 +13,33 @@ const Edit = () => {
   const { id = '' } = useParams();
   const { kb_id = '' } = useAppSelector(state => state.config);
   const { setNodeDetail } = useOutletContext<WrapContext>();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<V1NodeDetailResp | null>(null);
 
-  const getDetail = () => {
+  useEffect(() => {
+    if (!id || !kb_id) return;
+    let active = true;
     setLoading(true);
     getApiV1NodeDetail({
       id,
       kb_id,
     })
       .then(res => {
+        if (!active) return;
         setDetail(res);
         setNodeDetail(res);
-        setTimeout(() => {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }, 0);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      })
+      .catch(() => {
+        if (active) message.error('文档加载失败，请刷新重试');
       })
       .finally(() => {
-        setLoading(false);
+        if (active) setLoading(false);
       });
-  };
-
-  useEffect(() => {
-    if (id && kb_id) {
-      getDetail();
-    }
-  }, [id, kb_id]);
+    return () => {
+      active = false;
+    };
+  }, [id, kb_id, setNodeDetail]);
 
   return (
     <Box

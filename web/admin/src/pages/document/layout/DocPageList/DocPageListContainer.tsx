@@ -7,10 +7,12 @@ import { message } from '@ctzhian/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DocListModals from './DocListModals';
 import DocPageListContent from './DocPageListContent';
+import { importLocalFile, localFileAccept } from './importLocalFile';
 import type { DocPageListContainerProps } from './types';
 import { useDocTreeMenu } from './useDocTreeMenu';
 import {
   collectOpenFolderIds,
+  expandAncestorsToTarget,
   findItemInTree,
   removeDeep,
   reopenFolders,
@@ -28,6 +30,9 @@ const DocPageListContainer = ({
 }: DocPageListContainerProps) => {
   const { kb_id } = useAppSelector(state => state.config);
   const dragTreeRef = useRef<DragTreeHandle>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const importParentRef = useRef<string | undefined>(undefined);
+  const [importing, setImporting] = useState(false);
 
   const [supportSelect, setBatchOpen] = useState(false);
   const [list, setList] = useState<DomainNodeListItemResp[]>([]);
@@ -84,7 +89,39 @@ const DocPageListContainer = ({
     [list, wikiUrl],
   );
 
+  const handleImport = useCallback((parentId?: string) => {
+    importParentRef.current = parentId;
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file || importing) return;
+    if (!kb_id) {
+      message.error('请先选择知识库');
+      return;
+    }
+    const parentId = importParentRef.current;
+    setImporting(true);
+    try {
+      await importLocalFile(file, kb_id, nav_id || '', parentId);
+      if (parentId) {
+        setData(prev => expandAncestorsToTarget(prev, parentId));
+      }
+      message.success('导入成功');
+      refresh();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '文件导入失败');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const menu = useDocTreeMenu({
+    handleImport,
     handleDelete,
     handlePublish,
     handleProperties,
@@ -157,11 +194,20 @@ const DocPageListContainer = ({
 
   return (
     <>
+      <input
+        hidden
+        type='file'
+        ref={fileInputRef}
+        accept={localFileAccept}
+        disabled={importing}
+        onChange={handleFileChange}
+      />
       <DocPageListContent
         data={data}
         list={list}
         search={search}
-        loading={loading}
+        loading={loading || importing}
+        onImport={() => handleImport()}
         selected={selected}
         supportSelect={supportSelect}
         menu={menu}

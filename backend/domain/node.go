@@ -37,6 +37,19 @@ const (
 	ContentTypeHTML string = "html"
 )
 
+var (
+	ErrInvalidNodeContentType = errors.New("正文格式仅支持 md 或 html")
+	ErrNodeContentRequired    = errors.New("修改非空文档的格式时必须同时提交正文")
+)
+
+// 空格式兼容目录和未指定格式的旧客户端，不用于清除已有格式。
+func ValidateNodeContentType(contentType *string) error {
+	if contentType == nil || *contentType == "" || *contentType == ContentTypeMD || *contentType == ContentTypeHTML {
+		return nil
+	}
+	return ErrInvalidNodeContentType
+}
+
 // table: nodes
 type Node struct {
 	ID          string          `json:"id" gorm:"primaryKey"`

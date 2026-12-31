@@ -96,6 +96,9 @@ func (h *NodeHandler) CreateNode(c echo.Context) error {
 
 	id, err := h.usecase.Create(c.Request().Context(), req, authInfo.UserId)
 	if err != nil {
+		if errors.Is(err, domain.ErrInvalidNodeContentType) {
+			return h.NewResponseWithError(c, err.Error(), nil)
+		}
 		if errors.Is(err, domain.ErrMaxNodeLimitReached) {
 			return h.NewResponseWithError(c, "已达到最大文档数量限制，请升级到更高版本", nil)
 		}
@@ -271,6 +274,9 @@ func (h *NodeHandler) UpdateNodeDetail(c echo.Context) error {
 	}
 
 	if err := h.usecase.Update(ctx, req, authInfo.UserId); err != nil {
+		if errors.Is(err, domain.ErrInvalidNodeContentType) || errors.Is(err, domain.ErrNodeContentRequired) {
+			return h.NewResponseWithError(c, err.Error(), nil)
+		}
 		return h.NewResponseWithError(c, "update node detail failed", err)
 	}
 	return h.NewResponseWithData(c, nil)

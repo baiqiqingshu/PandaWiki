@@ -521,10 +521,11 @@ func (u *ExportUsecase) importNode(
 				contentPtr := &contentStr
 				namePtr := &meta.Name
 				err := u.nodeRepo.UpdateNodeContent(ctx, &domain.UpdateNodeReq{
-					ID:      existing.ID,
-					KBID:    kbID,
-					Name:    namePtr,
-					Content: contentPtr,
+					ID:          existing.ID,
+					KBID:        kbID,
+					Name:        namePtr,
+					Content:     contentPtr,
+					ContentType: &meta.ContentType,
 				}, userId)
 				if err != nil {
 					return "", err

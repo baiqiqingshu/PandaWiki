@@ -103,13 +103,27 @@ func (u *AppUsecase) ValidateUpdateApp(ctx context.Context, id string, req *doma
 		return err
 	}
 
-	if config.IsManualMode() && (app.KBID != req.KbID || !manualAppType(app.Type)) {
+	if app.KBID != req.KbID || (config.IsManualMode() && !manualAppType(app.Type)) {
 		return domain.ErrPermissionDenied
 	}
 	if req.Settings == nil {
 		return nil
 	}
 	limitation := domain.GetBaseEditionLimitation(ctx)
+	if app.Type == domain.AppTypeWidget {
+		// 挂件表单只提交挂件字段，不应清空或校验其他应用的设置。
+		widget := req.Settings.WidgetBotSettings
+		current := app.Settings.WidgetBotSettings
+		if !limitation.AllowCustomCopyright && (current.CopyrightHideEnabled != widget.CopyrightHideEnabled || current.CopyrightInfo != widget.CopyrightInfo) {
+			return domain.ErrPermissionDenied
+		}
+		if widget.CatalogVisible == nil {
+			widget.CatalogVisible = current.CatalogVisible
+		}
+		app.Settings.WidgetBotSettings = widget
+		req.Settings = &app.Settings
+		return nil
+	}
 	if !limitation.AllowCopyProtection && app.Settings.CopySetting != req.Settings.CopySetting {
 		return domain.ErrPermissionDenied
 	}
@@ -476,6 +490,10 @@ func (u *AppUsecase) GetAppDetailByKBIDAndAppType(ctx context.Context, kbID stri
 		Name: app.Name,
 		Type: app.Type,
 	}
+	if appType == domain.AppTypeWidget {
+		appDetailResp.Settings.WidgetBotSettings = widgetSettingsForResponse(app.Settings.WidgetBotSettings)
+		return appDetailResp, nil
+	}
 	var webAppLandingConfigs []domain.WebAppLandingConfigResp
 	for i := range app.Settings.WebAppLandingConfigs {
 		webAppLandingConfigResp := domain.WebAppLandingConfigResp{
@@ -777,6 +795,15 @@ func (u *AppUsecase) ShareGetWebAppInfo(ctx context.Context, kbID string, authId
 	return appInfo, nil
 }
 
+func widgetSettingsForResponse(settings domain.WidgetBotSettings) domain.WidgetBotSettings {
+	// 旧配置缺失目录字段时，后台和嵌入端均默认显示；不改写存储。
+	if settings.CatalogVisible == nil {
+		visible := true
+		settings.CatalogVisible = &visible
+	}
+	return settings
+}
+
 func (u *AppUsecase) GetWidgetAppInfo(ctx context.Context, kbID string) (*domain.AppInfoResp, error) {
 	webApp, err := u.repo.GetOrCreateAppByKBIDAndType(ctx, kbID, domain.AppTypeWeb)
 	if err != nil {
@@ -793,7 +820,7 @@ func (u *AppUsecase) GetWidgetAppInfo(ctx context.Context, kbID string) (*domain
 			WelcomeStr:         webApp.Settings.WelcomeStr,
 			SearchPlaceholder:  webApp.Settings.SearchPlaceholder,
 			RecommendQuestions: widgetApp.Settings.WidgetBotSettings.RecommendQuestions,
-			WidgetBotSettings:  widgetApp.Settings.WidgetBotSettings,
+			WidgetBotSettings:  widgetSettingsForResponse(widgetApp.Settings.WidgetBotSettings),
 		},
 	}
 	if config.IsManualMode() {
@@ -842,21 +869,25 @@ func (u *AppUsecase) GetWechatAppInfo(ctx context.Context, kbID string) (*v1.Wec
 }
 
 func (u *AppUsecase) handleBotAuths(ctx context.Context, id string, newSettings *domain.AppSettings) error {
+	if newSettings == nil {
+		return nil
+	}
 
 	currentApp, err := u.repo.GetAppDetail(ctx, id)
 	if err != nil {
 		return err
 	}
 
-	switch currentApp.Type {
-
-	}
 	// Handle Widget Bot
-	if currentApp.Settings.WidgetBotSettings.IsOpen != newSettings.WidgetBotSettings.IsOpen {
+	if currentApp.Type == domain.AppTypeWidget {
+		if currentApp.Settings.WidgetBotSettings.IsOpen == newSettings.WidgetBotSettings.IsOpen {
+			return nil
+		}
 		if err := u.handleBotAuth(ctx, currentApp.KBID, currentApp.ID, &currentApp.Settings.WidgetBotSettings.IsOpen,
 			&newSettings.WidgetBotSettings.IsOpen, consts.SourceTypeWidget); err != nil {
-			u.logger.Error("failed to handle widget auth", log.Error(err))
+			return fmt.Errorf("failed to handle widget auth: %w", err)
 		}
+		return nil
 	}
 
 	// Handle DingTalk Bot

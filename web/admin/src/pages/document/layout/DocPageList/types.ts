@@ -19,6 +19,7 @@ export interface DocPageListContainerProps {
 }
 
 export interface DocTreeMenuHandlers {
+  handleImport: (parentId: string) => void;
   handleDelete: (item: ITreeItem) => void;
   handlePublish: (item: ITreeItem) => void;
   handleProperties: (item: ITreeItem) => void;

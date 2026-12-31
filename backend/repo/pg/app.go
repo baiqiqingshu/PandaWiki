@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/samber/lo"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/chaitin/panda-wiki/domain"
 	"github.com/chaitin/panda-wiki/log"
@@ -44,7 +45,11 @@ func (r *AppRepository) UpdateApp(ctx context.Context, id, kbId string, appReque
 	if appRequest.Settings != nil {
 		updateMap["settings"] = appRequest.Settings
 	}
-	return r.db.WithContext(ctx).Model(&domain.App{}).Where("id = ? and kb_id = ?", id, kbId).Updates(updateMap).Error
+	result := r.db.WithContext(ctx).Model(&domain.App{}).Where("id = ? and kb_id = ?", id, kbId).Updates(updateMap)
+	if result.Error == nil && result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return result.Error
 }
 
 func (r *AppRepository) DeleteApp(ctx context.Context, id, kbId string) error {
@@ -58,8 +63,19 @@ func (r *AppRepository) GetOrCreateAppByKBIDAndType(ctx context.Context, kbID st
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				// create app if kb is exist
-				if err := tx.Model(&domain.KnowledgeBase{}).Where("id = ?", kbID).First(&domain.KnowledgeBase{}).Error; err != nil {
+				kb := tx.Model(&domain.KnowledgeBase{}).Where("id = ?", kbID)
+				if appType == domain.AppTypeWidget {
+					kb = kb.Clauses(clause.Locking{Strength: "UPDATE"})
+				}
+				if err := kb.First(&domain.KnowledgeBase{}).Error; err != nil {
 					return err
+				}
+				// 管理端和公开挂件可能同时首次访问，取得知识库锁后再查一次。
+				if appType == domain.AppTypeWidget {
+					err := tx.Where("kb_id = ? AND type = ?", kbID, appType).First(app).Error
+					if !errors.Is(err, gorm.ErrRecordNotFound) {
+						return err
+					}
 				}
 				app = &domain.App{
 					ID:   uuid.New().String(),

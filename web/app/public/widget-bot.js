@@ -7,8 +7,8 @@
 
   // 获取当前脚本的域名
   const currentScript = document.currentScript || document.querySelector('script[src*="widget-bot.js"]');
-  const ulrObj = new URL(currentScript.src)
-  const widgetDomain = `${ulrObj.origin}${ulrObj.pathname}`.replace('/widget-bot.js', '')
+  if (!currentScript?.src) return;
+  const widgetDomain = new URL('.', currentScript.src).href.replace(/\/$/, '');
 
   let widgetInfo = null;
   let widgetButton = null;
@@ -47,11 +47,8 @@
     }
 
     try {
+      // 无请求体的 GET 不设置 JSON Content-Type，避免跨域预检。
       const response = await fetch(`${widgetDomain}/share/v1/app/widget/info`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         credentials: 'same-origin'
       });
 
@@ -60,12 +57,13 @@
       }
 
       const data = await response.json();
-      widgetInfo = data.data.settings?.widget_bot_settings;
-
-      // 验证返回的数据结构
-      if (!widgetInfo || typeof widgetInfo !== 'object') {
+      const settings = data?.data?.settings?.widget_bot_settings;
+      if (data?.success === false || !settings || typeof settings !== 'object' || Array.isArray(settings)) {
         throw new Error('Invalid widget info response');
       }
+      // 旧版关闭时可能省略 is_open，只有明确启用才绑定按钮。
+      if (settings.is_open !== true && settings.is_open !== 1) return;
+      widgetInfo = settings;
 
       // 应用主题模式
       if (widgetInfo.theme_mode) {
@@ -81,17 +79,6 @@
       }
     } catch (error) {
       console.error('获取挂件信息失败:', error);
-      // 使用默认值
-      widgetInfo = {
-        btn_text: '在线客服',
-        btn_logo: `''`,
-        btn_style: defaultBtnStyle,
-        btn_position: defaultBtnPosition,
-        modal_position: defaultModalPosition,
-        theme_mode: 'light'
-      };
-      applyTheme(widgetInfo.theme_mode);
-      createWidget();
     } finally {
       if (widgetButton) {
         widgetButton.classList.remove('loading');
@@ -947,4 +934,3 @@
   // 启动
   init();
 })();
-

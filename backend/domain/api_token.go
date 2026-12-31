@@ -22,6 +22,24 @@ func (APIToken) TableName() string {
 	return "api_tokens"
 }
 
+type APITokenListItem struct {
+	ID         string                  `json:"id"`
+	Name       string                  `json:"name"`
+	Permission consts.UserKBPermission `json:"permission"`
+	CreatedAt  time.Time               `json:"created_at"`
+	UpdatedAt  time.Time               `json:"updated_at"`
+}
+
+type CreateAPITokenReq struct {
+	Name       string                  `json:"name" validate:"required,max=100"`
+	Permission consts.UserKBPermission `json:"permission" validate:"required,oneof=full_control doc_manage"`
+}
+
+type UpdateAPITokenReq struct {
+	ID         string                  `json:"id" validate:"required"`
+	Permission consts.UserKBPermission `json:"permission" validate:"required,oneof=full_control doc_manage"`
+}
+
 type CtxAuthInfo struct {
 	IsToken    bool
 	Permission consts.UserKBPermission

@@ -2,51 +2,36 @@ import { getApiV1KnowledgeBaseDetail } from '@/request/KnowledgeBase';
 import { useAppSelector, useAppDispatch } from '@/store';
 import { setKbDetail } from '@/store/slices/config';
 import { logout } from '@/utils/logout';
+import { getWikiUrl } from '@/utils/wikiUrl';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { Button, IconButton, Stack, Tooltip } from '@mui/material';
-import { Modal } from '@ctzhian/ui';
+import { message, Modal } from '@ctzhian/ui';
 import { useEffect, useState } from 'react';
 import System from '../System';
 import Bread from './Bread';
 import { IconDengchu } from '@panda-wiki/icons';
 
 const Header = () => {
-  const { kb_id } = useAppSelector(state => state.config);
+  const { kb_id, kbDetail } = useAppSelector(state => state.config);
   const dispatch = useAppDispatch();
-  const [wikiUrl, setWikiUrl] = useState<string>('');
+  const wikiUrl =
+    kbDetail.id === kb_id ? getWikiUrl(kbDetail.access_settings) : '';
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   useEffect(() => {
-    if (kb_id) {
-      getApiV1KnowledgeBaseDetail({ id: kb_id }).then(res => {
-        dispatch(setKbDetail(res));
-        if (res.access_settings?.base_url) {
-          setWikiUrl(res.access_settings.base_url);
-        } else {
-          let defaultUrl: string = '';
-          const host = res.access_settings?.hosts?.[0] || '';
-          if (!host) return;
-
-          if (
-            res.access_settings?.ssl_ports &&
-            res.access_settings?.ssl_ports.length > 0
-          ) {
-            defaultUrl = res.access_settings.ssl_ports.includes(443)
-              ? `https://${host}`
-              : `https://${host}:${res.access_settings.ssl_ports[0]}`;
-          } else if (
-            res.access_settings?.ports &&
-            res.access_settings?.ports.length > 0
-          ) {
-            defaultUrl = res.access_settings.ports.includes(80)
-              ? `http://${host}`
-              : `http://${host}:${res.access_settings.ports[0]}`;
-          }
-          setWikiUrl(defaultUrl);
+    if (!kb_id) return;
+    const controller = new AbortController();
+    getApiV1KnowledgeBaseDetail({ id: kb_id }, { signal: controller.signal })
+      .then(res => {
+        if (!controller.signal.aborted && res?.id === kb_id) {
+          dispatch(setKbDetail(res));
         }
+      })
+      .catch(() => {
+        // 请求拦截器已提示错误，取消的请求不更新当前知识库。
       });
-    }
-  }, [kb_id]);
+    return () => controller.abort();
+  }, [kb_id, dispatch]);
 
   return (
     <Stack
@@ -72,7 +57,11 @@ const Header = () => {
           color='dark'
           onClick={() => {
             if (wikiUrl) {
-              window.open(wikiUrl, '_blank');
+              window.open(wikiUrl, '_blank', 'noopener,noreferrer');
+            } else {
+              message.error(
+                '请在门户网站 / 网站基本信息中配置阅读站网址绝对路径前缀',
+              );
             }
           }}
         >

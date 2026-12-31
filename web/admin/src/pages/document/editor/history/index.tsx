@@ -10,7 +10,7 @@ import {
 import { DomainNodeStatus, V1NodeDetailResp } from '@/request/types';
 import { useAppSelector } from '@/store';
 import { Editor, EditorDiff, useTiptap } from '@ctzhian/tiptap';
-import { Ellipsis } from '@ctzhian/ui';
+import { Ellipsis, message } from '@ctzhian/ui';
 import {
   alpha,
   Box,
@@ -33,7 +33,7 @@ import {
 import dayjs from 'dayjs';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import ReactDiffViewer from 'react-diff-viewer';
-import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useOutletContext, useParams } from 'react-router-dom';
 import { WrapContext } from '..';
 import VersionRollback from '../../component/VersionRollback';
 
@@ -42,10 +42,14 @@ const CATALOG_WIDTH = 292;
 
 const History = () => {
   const { id = '' } = useParams();
-  const navigate = useNavigate();
   const { kb_id, nav_id } = useAppSelector(state => state.config);
-  const { catalogOpen, setCatalogOpen, docWidth } =
-    useOutletContext<WrapContext>();
+  const {
+    catalogOpen,
+    setCatalogOpen,
+    docWidth,
+    setNodeDetail,
+    navigateAfterSave,
+  } = useOutletContext<WrapContext>();
   const theme = useTheme();
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -65,7 +69,7 @@ const History = () => {
   const [prevVersionNode, setPrevVersionNode] =
     useState<DomainGetNodeReleaseDetailResp | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
-  const currentVersionIdRef = useRef<string | undefined | null>(null);
+  const rollingBack = useRef(false);
 
   const editorRef = useTiptap({
     content: '',
@@ -98,8 +102,8 @@ const History = () => {
       return;
     }
 
-    const versionId = curVersion.id;
-    currentVersionIdRef.current = versionId ?? null;
+    let active = true;
+    setCurNode(null);
 
     setPrevVersionContent('');
     setPrevVersionNode(null);
@@ -108,9 +112,8 @@ const History = () => {
     const currentVersionPromise =
       curVersion.status !== DomainNodeStatus.NodeStatusPublished
         ? Promise.resolve().then(() => {
-            const versionId = curVersion.id;
             return getApiV1NodeDetail({ id: id, kb_id: kb_id }).then(res => {
-              if (currentVersionIdRef.current === versionId) {
+              if (active) {
                 setCurNode(res);
                 if (res.meta?.content_type === 'md') {
                   setIsMarkdown(true);
@@ -131,7 +134,7 @@ const History = () => {
               id: releaseId,
               kb_id: kb_id,
             }).then(res => {
-              if (currentVersionIdRef.current === versionId) {
+              if (active) {
                 setCurNode(res);
                 if (res.meta?.content_type === 'md') {
                   setIsMarkdown(true);
@@ -162,11 +165,6 @@ const History = () => {
           prevVersionPromise = getApiProV1NodeReleaseDetail({
             id: firstRelease.id,
             kb_id: kb_id,
-          }).then(res => {
-            if (currentVersionIdRef.current === versionId) {
-              return res;
-            }
-            return null;
           });
         }
       }
@@ -178,18 +176,13 @@ const History = () => {
           prevVersionPromise = getApiProV1NodeReleaseDetail({
             id: nextRelease.id,
             kb_id: kb_id,
-          }).then(res => {
-            if (currentVersionIdRef.current === versionId) {
-              return res;
-            }
-            return null;
           });
         }
       }
     }
     Promise.all([currentVersionPromise, prevVersionPromise])
       .then(([, prevRes]) => {
-        if (currentVersionIdRef.current === versionId) {
+        if (active) {
           if (prevRes) {
             setPrevVersionContent(prevRes.content || '');
             setPrevVersionNode(prevRes);
@@ -201,14 +194,19 @@ const History = () => {
         }
       })
       .catch(() => {
-        if (currentVersionIdRef.current === versionId) {
+        if (active) {
           setDiffLoading(false);
+          message.error('版本内容加载失败');
         }
       });
+    return () => {
+      active = false;
+    };
   }, [curVersion, list, id, kb_id]);
 
   useEffect(() => {
     if (!id || !kb_id) return;
+    let active = true;
     Promise.all([
       getApiV1NodeDetail({ id: id, kb_id: kb_id }),
       getApiProV1NodeReleaseList({
@@ -217,6 +215,8 @@ const History = () => {
       }),
     ])
       .then(([node, releases]) => {
+        if (!active) return;
+        setNodeDetail(node);
         const releaseList = releases.map(item => ({
           ...item,
           status: DomainNodeStatus.NodeStatusPublished,
@@ -228,7 +228,7 @@ const History = () => {
           setCurVersion(node);
         } else {
           if (releases.length > 0) {
-            setCurVersion(releases[0]);
+            setCurVersion(releaseList[0]);
           } else {
             // 已发布但无历史版本：将当前文档作为唯一版本展示
             const nodeAsRelease = {
@@ -242,9 +242,12 @@ const History = () => {
         setList(releaseList);
       })
       .catch(() => {
-        // 接口失败时保持初始状态
+        if (active) message.error('历史版本加载失败');
       });
-  }, [id, kb_id]);
+    return () => {
+      active = false;
+    };
+  }, [id, kb_id, setNodeDetail]);
 
   return (
     <Box sx={{ minHeight: '100vh' }}>
@@ -263,6 +266,7 @@ const History = () => {
           transition: 'left 0.3s ease-in-out',
           height: 56,
           px: 2,
+          pl: 'var(--editor-back-width)',
           borderBottom: '1px solid',
           borderColor: 'divider',
         }}
@@ -289,10 +293,11 @@ const History = () => {
         )}
         <Box sx={{ flex: 1 }}>历史版本</Box>
         <IconButton
+          aria-label='返回文档编辑'
           size='small'
           sx={{ flexShrink: 0 }}
           onClick={() => {
-            navigate(`/doc/editor/${id}`);
+            void navigateAfterSave(`/doc/editor/${id}`);
           }}
         >
           <IconChahao sx={{ fontSize: 16 }} />
@@ -563,7 +568,9 @@ const History = () => {
                   </Stack>
                 )}
 
-                {curVersion?.id === item.id &&
+                {curNode &&
+                  !diffLoading &&
+                  curVersion?.id === item.id &&
                   item.status === DomainNodeStatus.NodeStatusPublished && (
                     <Box
                       sx={{
@@ -593,17 +600,22 @@ const History = () => {
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onOk={async () => {
-          await putApiV1NodeDetail({
-            id: id,
-            kb_id: kb_id,
-            nav_id: nav_id || '',
-            content: curNode?.content,
-          });
-          navigate(`/doc/editor/${id}`, {
-            state: {
-              node: curNode,
-            },
-          });
+          if (!curNode || diffLoading || rollingBack.current) return;
+          rollingBack.current = true;
+          try {
+            await putApiV1NodeDetail({
+              id,
+              kb_id,
+              ...(nav_id && { nav_id }),
+              content: curNode.content,
+              content_type: curNode.meta?.content_type === 'md' ? 'md' : 'html',
+            });
+            await navigateAfterSave(`/doc/editor/${id}`);
+          } catch {
+            message.error('还原版本失败，请重试');
+          } finally {
+            rollingBack.current = false;
+          }
         }}
         data={curVersion}
       />

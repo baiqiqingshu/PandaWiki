@@ -104,7 +104,7 @@ const Toc = ({
           flexShrink: 0,
           '& .MuiDrawer-paper': {
             p: 1,
-            mt: isMarkdown ? '56px' : '102px',
+            mt: '102px',
             bgcolor: 'background.default',
             width: 292,
             boxSizing: 'border-box',

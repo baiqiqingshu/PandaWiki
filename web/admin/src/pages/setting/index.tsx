@@ -2,13 +2,11 @@ import Card from '@/components/Card';
 import { useURLSearchParams } from '@/hooks';
 import { getApiV1AppDetail } from '@/request/App';
 import { getApiV1KnowledgeBaseDetail } from '@/request/KnowledgeBase';
-import {
-  DomainAppDetailResp,
-  DomainKnowledgeBaseDetail,
-} from '@/request/types';
-import { useAppSelector } from '@/store';
-import { Box, Tab, Tabs } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { DomainAppDetailResp } from '@/request/types';
+import { useAppDispatch, useAppSelector } from '@/store';
+import { setKbDetail } from '@/store/slices/config';
+import { Box, Button, Tab, Tabs } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
 import CardKB from './component/CardKB';
 import Widget from './component/CardRobot/WebComponent';
 import CardSecurity from './component/CardSecurity';
@@ -22,12 +20,13 @@ const SettingTabs: { label: string; id: string }[] = [
 ];
 
 const Setting = () => {
-  const { kb_id } = useAppSelector(state => state.config);
+  const { kb_id, kbDetail: kb } = useAppSelector(state => state.config);
+  const dispatch = useAppDispatch();
   const [searchParams, setSearchParams] = useURLSearchParams();
   const activeTab =
     SettingTabs.find(tab => tab.id === searchParams.get('tab'))?.id ??
     'portal-website';
-  const [kb, setKb] = useState<DomainKnowledgeBaseDetail | null>(null);
+  const refreshRequest = useRef<AbortController | null>(null);
   const [info, setInfo] = useState<DomainAppDetailResp>();
 
   const getInfo = async () => {
@@ -37,19 +36,38 @@ const Setting = () => {
 
   const getKb = () => {
     if (!kb_id) return;
-    getApiV1KnowledgeBaseDetail({ id: kb_id }).then(res => setKb(res));
-    getInfo();
+    refreshRequest.current?.abort();
+    const controller = new AbortController();
+    refreshRequest.current = controller;
+    getApiV1KnowledgeBaseDetail({ id: kb_id }, { signal: controller.signal })
+      .then(res => {
+        if (!controller.signal.aborted && res?.id === kb_id) {
+          dispatch(setKbDetail(res));
+        }
+      })
+      .catch(() => {
+        // 请求拦截器已提示错误，保留上次成功读取的配置。
+      });
   };
 
   const setActiveTab = (tab: string) => {
     setSearchParams({ tab });
   };
 
-  useEffect(() => {
-    if (kb_id) getKb();
-  }, [kb_id]);
+  // 首次读取由 Header 统一发起，设置保存后再刷新。
+  useEffect(() => () => refreshRequest.current?.abort(), [kb_id]);
 
-  if (!kb) return <></>;
+  useEffect(() => {
+    if (kb_id && activeTab === 'security') getInfo();
+  }, [kb_id, activeTab]);
+
+  if (!kb_id || kb.id !== kb_id) {
+    return (
+      <Button onClick={getKb} disabled={!kb_id}>
+        重新读取知识库配置
+      </Button>
+    );
+  }
 
   return (
     <Box
@@ -78,7 +96,7 @@ const Setting = () => {
         {activeTab === 'security' && (
           <CardSecurity data={info} kb={kb} refresh={getInfo} />
         )}
-        {activeTab === 'widget' && <Widget kb={kb} />}
+        {activeTab === 'widget' && <Widget key={kb.id} kb={kb} />}
         {activeTab === 'portal-website' && <CardWeb kb={kb} refresh={getKb} />}
       </Card>
     </Box>

@@ -24,7 +24,6 @@ import { setRefreshAdminRequest } from '@/store/slices/config';
 import { copyText } from '@/utils';
 import { Ellipsis, message, Modal } from '@ctzhian/ui';
 import { IconIcon_tool_close, IconTianjiachengyuan } from '@panda-wiki/icons';
-import { IconFuzhi } from '@panda-wiki/icons';
 import InfoIcon from '@mui/icons-material/Info';
 import {
   Box,
@@ -40,51 +39,35 @@ import { Controller, useForm } from 'react-hook-form';
 import { useDispatch } from 'react-redux';
 import AddRole from './AddRole';
 import { Form, FormItem, SettingCardItem } from './Common';
-import {
-  PROFESSION_VERSION_PERMISSION,
-  BUSINESS_VERSION_PERMISSION,
-} from '@/constant/version';
+import { PROFESSION_VERSION_PERMISSION } from '@/constant/version';
 
 type ApiTokenPermission =
   GithubComChaitinPandaWikiProApiTokenV1CreateAPITokenReq['permission'];
 
-function maskString(str: string) {
-  const start = str.slice(0, 6);
-  const end = str.slice(-6);
-  const middle = '*'.repeat(22);
-
-  return start + middle + end;
-}
-
-const ApiToken = () => {
+const ApiToken = ({ kb_id }: { kb_id: string }) => {
   const [addOpen, setAddOpen] = useState(false);
-  const { license, kb_id, user, kbDetail } = useAppSelector(
-    state => state.config,
-  );
+  const [secret, setSecret] = useState('');
   const [apiTokenList, setApiTokenList] = useState<
     GithubComChaitinPandaWikiProApiTokenV1APITokenListItem[]
   >([]);
   const {
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
     reset,
   } = useForm({
     defaultValues: {
       name: '',
-      perm: ConstsUserKBPermission.UserKBPermissionFullControl,
+      perm: ConstsUserKBPermission.UserKBPermissionDocManage,
     },
   });
-  const isBusiness = useMemo(() => {
-    return BUSINESS_VERSION_PERMISSION.includes(license.edition!);
-  }, [license]);
 
   const onDeleteApiToken = (id: string, name: string) => {
     Modal.confirm({
-      title: '删除 API Token',
+      title: '撤销 API Token',
       content: (
         <>
-          确定删除{' '}
+          确定撤销{' '}
           <Box component='span' sx={{ fontWeight: 700, color: 'text.primary' }}>
             {name}
           </Box>{' '}
@@ -95,11 +78,11 @@ const ApiToken = () => {
         color: 'error',
       },
       onOk: () => {
-        deleteApiProV1TokenDelete({
+        return deleteApiProV1TokenDelete({
           id,
           kb_id,
         }).then(() => {
-          message.success('删除成功');
+          message.success('撤销成功');
           getApiTokenList();
         });
       },
@@ -117,15 +100,25 @@ const ApiToken = () => {
     });
   };
 
-  const onConfirmAdd = handleSubmit(data => {
-    postApiProV1TokenCreate({
+  const onConfirmAdd = handleSubmit(async data => {
+    const result = await postApiProV1TokenCreate({
       kb_id,
-      name: data.name,
+      name: data.name.trim(),
       permission: data.perm as ApiTokenPermission,
-    }).then(() => {
-      getApiTokenList();
-      setAddOpen(false);
     });
+    setAddOpen(false);
+    if (
+      result &&
+      typeof result === 'object' &&
+      'token' in result &&
+      typeof result.token === 'string' &&
+      result.token
+    ) {
+      setSecret(result.token);
+    } else {
+      message.error('未获取到令牌，请撤销后重新创建');
+    }
+    getApiTokenList();
   });
 
   const getApiTokenList = () => {
@@ -137,9 +130,8 @@ const ApiToken = () => {
   };
 
   useEffect(() => {
-    if (!kb_id || !isBusiness) return;
     getApiTokenList();
-  }, [kb_id, isBusiness]);
+  }, [kb_id]);
 
   useEffect(() => {
     if (!addOpen) reset();
@@ -148,7 +140,6 @@ const ApiToken = () => {
   return (
     <SettingCardItem
       title='API Token'
-      permission={BUSINESS_VERSION_PERMISSION}
       extra={
         <Stack direction={'row'} alignItems={'center'}>
           <Button
@@ -171,9 +162,9 @@ const ApiToken = () => {
           maxHeight: 300,
         }}
       >
-        {apiTokenList.map((it, idx) => (
+        {apiTokenList.map(it => (
           <Stack
-            key={idx}
+            key={it.id}
             direction={'row'}
             alignItems={'center'}
             gap={3}
@@ -196,38 +187,15 @@ const ApiToken = () => {
             >
               <Ellipsis sx={{ fontSize: 14 }}>{it.name}</Ellipsis>
             </Stack>
-            <Stack
-              direction='row'
-              alignItems='center'
-              justifyContent='space-between'
-              gap={1}
-              sx={{
-                pt: 0.5,
-                px: 1,
-                bgcolor: 'background.paper3',
-                borderRadius: 1,
-                fontSize: 12,
-                color: 'text.tertiary',
-                width: 236,
-              }}
-            >
-              {maskString(it.token!)}
-              <IconFuzhi
-                sx={{
-                  cursor: 'pointer',
-                  fontSize: 16,
-                  '&:hover': { color: 'primary.main' },
-                }}
-                onClick={() => copyText(it.token!)}
-              />
-            </Stack>
+            <Box sx={{ color: 'text.secondary', fontSize: 12 }}>
+              {it.created_at && new Date(it.created_at).toLocaleString()}
+            </Box>
 
             <Stack direction={'row'} alignItems={'center'}>
               <Select
                 size='small'
                 sx={{ width: 120 }}
                 value={it.permission}
-                disabled={!isBusiness || user.role !== 'admin'}
                 onChange={e =>
                   onUpdateApiToken(it.id!, e.target.value as ApiTokenPermission)
                 }
@@ -249,61 +217,14 @@ const ApiToken = () => {
                   数据运营（历史权限）
                 </MenuItem>
               </Select>
-
-              <Tooltip
-                title={
-                  kbDetail?.perm !==
-                  ConstsUserKBPermission.UserKBPermissionFullControl
-                    ? '权限不足'
-                    : '商业版可用'
-                }
-                placement='top'
-                arrow
-              >
-                <InfoIcon
-                  sx={{
-                    color: 'text.secondary',
-                    fontSize: 14,
-                    ml: 1,
-                    visibility:
-                      !isBusiness ||
-                      kbDetail?.perm !==
-                        ConstsUserKBPermission.UserKBPermissionFullControl
-                        ? 'visible'
-                        : 'hidden',
-                  }}
-                />
-              </Tooltip>
             </Stack>
 
-            <Tooltip title={user.role !== 'admin' && ''} placement='top' arrow>
-              <IconIcon_tool_close
-                sx={{
-                  fontSize: 16,
-                  cursor:
-                    !isBusiness ||
-                    kbDetail?.perm !==
-                      ConstsUserKBPermission.UserKBPermissionFullControl
-                      ? 'not-allowed'
-                      : 'pointer',
-                  color:
-                    !isBusiness ||
-                    kbDetail?.perm !==
-                      ConstsUserKBPermission.UserKBPermissionFullControl
-                      ? 'text.disabled'
-                      : 'error.main',
-                }}
-                onClick={() => {
-                  if (
-                    !isBusiness ||
-                    kbDetail?.perm !==
-                      ConstsUserKBPermission.UserKBPermissionFullControl
-                  )
-                    return;
-                  onDeleteApiToken(it.id!, it.name!);
-                }}
-              />
-            </Tooltip>
+            <Button
+              color='error'
+              onClick={() => onDeleteApiToken(it.id!, it.name!)}
+            >
+              撤销
+            </Button>
           </Stack>
         ))}
 
@@ -318,9 +239,25 @@ const ApiToken = () => {
         )}
       </Box>
       <Modal
+        open={!!secret}
+        title='API Token 已创建'
+        onCancel={() => setSecret('')}
+        onOk={() => setSecret('')}
+        okText='我已保存'
+      >
+        <Stack gap={2}>
+          <Box>令牌仅展示一次，请立即复制并妥善保存。</Box>
+          <Box component='code' sx={{ overflowWrap: 'anywhere' }}>
+            {secret}
+          </Box>
+          <Button onClick={() => copyText(secret)}>复制令牌</Button>
+        </Stack>
+      </Modal>
+      <Modal
         open={addOpen}
-        onCancel={() => setAddOpen(false)}
+        onCancel={() => !isSubmitting && setAddOpen(false)}
         title='创建 API Token'
+        okButtonProps={{ disabled: isSubmitting }}
         onOk={onConfirmAdd}
       >
         <Form vertical>
@@ -330,6 +267,8 @@ const ApiToken = () => {
               name='name'
               rules={{
                 required: 'API Token 备注不能为空',
+                validate: value => !!value.trim() || 'API Token 备注不能为空',
+                maxLength: { value: 100, message: '备注不能超过 100 个字符' },
               }}
               render={({ field }) => (
                 <TextField
@@ -381,7 +320,9 @@ const ApiToken = () => {
 };
 
 const CardKB = () => {
-  const { kb_id, license } = useAppSelector(state => state.config);
+  const { kb_id, license, user, kbDetail } = useAppSelector(
+    state => state.config,
+  );
   const dispatch = useDispatch();
 
   const [addOpen, setAddOpen] = useState(false);
@@ -572,7 +513,12 @@ const CardKB = () => {
         </Box>
       </SettingCardItem>
 
-      <ApiToken />
+      {kb_id &&
+        (user.role === 'admin' ||
+          kbDetail?.perm ===
+            ConstsUserKBPermission.UserKBPermissionFullControl) && (
+          <ApiToken key={kb_id} kb_id={kb_id} />
+        )}
 
       <AddRole
         open={addOpen}

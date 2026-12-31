@@ -440,7 +440,7 @@ type FooterSettings struct {
 }
 
 type WidgetBotSettings struct {
-	IsOpen               bool     `json:"is_open,omitempty"`
+	IsOpen               bool     `json:"is_open"`
 	ThemeMode            string   `json:"theme_mode,omitempty"`
 	BtnText              string   `json:"btn_text,omitempty"`
 	BtnLogo              string   `json:"btn_logo,omitempty"`
@@ -456,7 +456,29 @@ type WidgetBotSettings struct {
 	Disclaimer           string   `json:"disclaimer,omitempty"`
 	CopyrightInfo        string   `json:"copyright_info,omitempty"`
 	CopyrightHideEnabled bool     `json:"copyright_hide_enabled,omitempty"`
-	CatalogVisible       bool     `json:"catalog_visible,omitempty"`
+	CatalogVisible       *bool    `json:"catalog_visible,omitempty"` // nil 表示旧配置，默认显示
+}
+
+// 早期挂件用 0/1 保存启用状态，读取后统一按布尔值输出。
+func (s *WidgetBotSettings) UnmarshalJSON(data []byte) error {
+	type settings WidgetBotSettings
+	var raw struct {
+		*settings
+		Open json.RawMessage `json:"is_open"`
+	}
+	raw.settings = (*settings)(s)
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	switch string(raw.Open) {
+	case "", "null", "0", "false":
+		s.IsOpen = false
+	case "1", "true":
+		s.IsOpen = true
+	default:
+		return errors.New("invalid widget is_open")
+	}
+	return nil
 }
 
 type BrandGroup struct {
