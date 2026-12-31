@@ -46,7 +46,7 @@ func (r *StatRepository) GetStatPageOneHour(ctx context.Context, kbID string) (*
 
 func (r *StatRepository) GetGeCountOneHour(ctx context.Context, kbID string) (map[string]int64, error) {
 	key := fmt.Sprintf("geo:%s:%s", kbID, time.Now().Add(-time.Duration(1)*time.Hour).Format("2006-01-02-15"))
-	values, err := r.cache.HGetAll(ctx, key).Result()
+	values, err := r.cache.GeoCounts(ctx, key)
 	if err != nil {
 		return nil, err
 	}

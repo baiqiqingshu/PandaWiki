@@ -2,19 +2,15 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	modelkit "github.com/chaitin/ModelKit/v2/usecase"
 	"github.com/cloudwego/eino/schema"
 	"github.com/google/uuid"
-	"github.com/samber/lo"
 	"gorm.io/gorm"
 
-	"github.com/chaitin/panda-wiki/consts"
 	"github.com/chaitin/panda-wiki/domain"
 	"github.com/chaitin/panda-wiki/log"
 	"github.com/chaitin/panda-wiki/repo/pg"
@@ -435,88 +431,9 @@ func (u *ChatUsecase) replaceWithSimpleString(content string, filter *utils.DFA)
 }
 
 func (u *ChatUsecase) Search(ctx context.Context, req *domain.ChatSearchReq) (*domain.ChatSearchResp, error) {
-	if req.AuthUserID == 0 {
-		auth, err := u.AuthRepo.GetAuthByKBIDAndSourceType(ctx, req.KBID, domain.AppTypeWeb.ToSourceType())
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, err
-		}
-		if auth != nil {
-			req.AuthUserID = auth.ID
-		}
-	}
-
-	groupIds, err := u.AuthRepo.GetAuthGroupIdsWithParentsByAuthId(ctx, req.AuthUserID)
+	results, err := SearchManual(ctx, u.nodeRepo, u.AuthRepo, req.KBID, req.AuthUserID, req.Message, 10)
 	if err != nil {
 		return nil, err
 	}
-	kb, err := u.kbRepo.GetKnowledgeBaseByID(ctx, req.KBID)
-	if err != nil {
-		return nil, err
-	}
-	_, rankedNodes, err := u.llmUsecase.GetRankNodes(ctx, GetRankNodesRequest{
-		DatasetID:           kb.DatasetID,
-		Question:            req.Message,
-		GroupIDs:            groupIds,
-		SimilarityThreshold: 0,
-		HistoryMessages:     nil,
-		MaxChunksPerDoc:     1,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Get node IDs from ranked nodes for permission check
-	nodeIDs := lo.Map(rankedNodes, func(node *domain.RankedNodeChunks, _ int) string {
-		return node.NodeID
-	})
-
-	// Get nodes with permissions
-	nodesMap, err := u.nodeRepo.GetNodesByIDs(ctx, nodeIDs)
-	if err != nil {
-		return nil, err
-	}
-
-	// Get user's visitable node IDs (for partial permission check)
-	userGroupIds := lo.Map(groupIds, func(id int, _ int) uint {
-		return uint(id)
-	})
-	visitableNodeGroups, err := u.nodeRepo.GetNodeGroupsByGroupIdsPerm(ctx, userGroupIds, consts.NodePermNameVisitable)
-	if err != nil {
-		return nil, err
-	}
-	visitableNodeIds := lo.Map(visitableNodeGroups, func(v domain.NodeAuthGroup, _ int) string {
-		return v.NodeID
-	})
-
-	resp := domain.ChatSearchResp{}
-	for _, node := range rankedNodes {
-		// Check visitable permission
-		if nodeInfo, ok := nodesMap[node.NodeID]; ok {
-			switch nodeInfo.Permissions.Visitable {
-			case consts.NodeAccessPermClosed:
-				// Skip nodes with closed visitable permission
-				continue
-			case consts.NodeAccessPermPartial:
-				// Skip if user doesn't have visitable permission for this node
-				if !slices.Contains(visitableNodeIds, node.NodeID) {
-					continue
-				}
-			}
-		}
-
-		// 优先使用 PG FTS 匹配段落作为摘要，其次使用 AI 生成的摘要
-		summary := node.NodeSummary
-		if node.MatchSnippet != "" {
-			summary = node.MatchSnippet
-		}
-		chunkResult := domain.NodeContentChunkSSE{
-			NodeID:        node.NodeID,
-			Name:          node.NodeName,
-			Summary:       summary,
-			Emoji:         node.NodeEmoji,
-			NodePathNames: node.NodePathNames,
-		}
-		resp.NodeResult = append(resp.NodeResult, chunkResult)
-	}
-	return &resp, nil
+	return &domain.ChatSearchResp{NodeResult: results}, nil
 }

@@ -26,7 +26,7 @@ const HeadingSx = [
 ];
 
 const DocAnchor = ({ headings }: DocAnchorProps) => {
-  const { navList = [] } = useStore();
+  const { navList = [], mobile } = useStore();
   const hasNavBar = navList.length > 1;
   const offset = hasNavBar
     ? BASE_SCROLL_OFFSET + NAV_BAR_HEIGHT
@@ -99,7 +99,10 @@ const DocAnchor = ({ headings }: DocAnchorProps) => {
     if (!container) return;
     const el = document.getElementById(`doc-anchor-item-${activeId}`);
     if (el) {
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      container.scrollTop +=
+        el.getBoundingClientRect().top -
+        container.getBoundingClientRect().top -
+        container.clientHeight / 2;
       hasScrolledRef.current = true;
     }
   }, [activeId, headings.length]);
@@ -178,6 +181,8 @@ const DocAnchor = ({ headings }: DocAnchorProps) => {
       }
     }
   };
+
+  if (mobile) return null;
 
   return (
     <Box

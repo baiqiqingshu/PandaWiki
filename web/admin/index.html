@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" id="favicon" href="/logo.png" />
+  <link rel="icon" href="data:," />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PandaWiki</title>
+  <title>内网手册</title>
   <script>
     (function() {
       function getBasename(pathname) {
@@ -15,14 +15,10 @@
           '/doc/editor/space',
           '/doc/editor/:id',
           '/doc/editor',
-          '/feedback/:tab?',
           '/401',
-          '/contribution',
-          '/conversation',
           '/login',
           '/release',
           '/setting',
-          '/stat',
         ];
 
         // 将路由转为正则：静态段直接匹配，:param 匹配任意段，:param? 可选
@@ -45,10 +41,11 @@
         if (parts.length === 1 && pathname !== '/') return pathname.replace(/\/$/, '');
         return '';
       }
-      var basename = getBasename(location.pathname);
+      // 旧入口不能当作部署子路径。
+      var legacy = location.pathname.match(/^(.*?)\/(?:feedback(?:\/[^/]+)?|conversation|contribution|stat|h5-chat)\/?$/);
+      if (legacy) history.replaceState(null, '', legacy[1] + '/');
+      var basename = legacy ? legacy[1] : getBasename(location.pathname);
       window.__BASENAME__ = basename;
-      var favicon = document.getElementById('favicon');
-      if (favicon) favicon.href = (basename || '') + '/logo.png';
     })();
   </script>
 </head>

@@ -157,6 +157,10 @@ func NewConfig() (*Config, error) {
 
 	// finally, override sensitive info with env variables
 	overrideWithEnv(defaultConfig)
+	if IsManualMode() {
+		defaultConfig.CaddyAPI = ""
+		defaultConfig.Sentry.Enabled = false
+	}
 
 	return defaultConfig, nil
 }
@@ -258,6 +262,9 @@ func (*Config) GetUint64(key string) uint64 {
 }
 
 func (*Config) GetBool(key string) bool {
+	if key == "apm.enabled" && IsManualMode() {
+		return false
+	}
 	return viper.GetBool(key)
 }
 

@@ -1,6 +1,5 @@
 'use client';
 
-import DocFab from '@/components/docFab';
 import DocSkeleton from '@/components/docSkeleton';
 import ErrorComponent from '@/components/error';
 import ScrollToTopFab from '@/components/scrollToTopFab';
@@ -69,13 +68,14 @@ const Doc = ({
   useEffect(() => {
     if (!node || !editorRef.editor) return;
 
-    setHeadings([]);
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
+      setHeadings([]);
       editorRef.setContent(
         node?.content || '',
         isMarkdown ? 'markdown' : 'html',
       );
     });
+    return () => cancelAnimationFrame(frame);
   }, [editorRef.editor, isMarkdown, node]);
 
   useEffect(() => {
@@ -118,8 +118,7 @@ const Doc = ({
               characterCount={characterCount}
             />
           )}
-          {!mobile && <DocAnchor headings={headings} />}
-          <DocFab />
+          <DocAnchor headings={headings} />
           {!mobile && <ScrollToTopFab />}
         </>
       )}

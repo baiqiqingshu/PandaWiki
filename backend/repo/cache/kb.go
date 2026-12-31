@@ -19,6 +19,9 @@ func NewKBRepo(cache *cache.Cache) *KBRepo {
 }
 
 func (r *KBRepo) GetKB(ctx context.Context, kbID string) (*domain.KnowledgeBase, error) {
+	if r.cache.Postgres != nil {
+		return nil, nil
+	}
 	kbStr, err := r.cache.Get(ctx, kbID).Result()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
@@ -39,6 +42,9 @@ func (r *KBRepo) GetKB(ctx context.Context, kbID string) (*domain.KnowledgeBase,
 }
 
 func (r *KBRepo) SetKB(ctx context.Context, kbID string, kb *domain.KnowledgeBase) error {
+	if r.cache.Postgres != nil {
+		return nil
+	}
 	kbStr, err := json.Marshal(kb)
 	if err != nil {
 		return err
@@ -47,9 +53,16 @@ func (r *KBRepo) SetKB(ctx context.Context, kbID string, kb *domain.KnowledgeBas
 }
 
 func (r *KBRepo) DeleteKB(ctx context.Context, kbID string) error {
+	if r.cache.Postgres != nil {
+		return nil
+	}
 	return r.cache.Del(ctx, kbID).Err()
 }
 
 func (r *KBRepo) ClearSession(ctx context.Context) error {
+	if r.cache.Postgres != nil {
+		_, err := r.cache.Postgres.ExecContext(ctx, `DELETE FROM manual_state WHERE scope='session'`)
+		return err
+	}
 	return r.cache.DeleteKeysWithPrefix(ctx, "session_")
 }

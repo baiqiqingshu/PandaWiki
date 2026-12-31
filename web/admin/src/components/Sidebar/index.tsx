@@ -1,19 +1,11 @@
-import Logo from '@/assets/images/logo.png';
-
 import { Box, Button, Stack, useTheme } from '@mui/material';
 import { ConstsUserKBPermission } from '@/request/types';
 import { useMemo, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import Avatar from '../Avatar';
-import Version from './Version';
 import { useAppSelector } from '@/store';
 import {
   IconNeirongguanli,
-  IconTongjifenxi1,
-  IconJushou,
-  IconGongxian,
   IconPaperFull,
-  IconDuihualishi1,
   IconChilun,
 } from '@panda-wiki/icons';
 
@@ -27,47 +19,6 @@ const MENUS = [
     perms: [
       ConstsUserKBPermission.UserKBPermissionFullControl,
       ConstsUserKBPermission.UserKBPermissionDocManage,
-    ],
-  },
-  {
-    label: '统计',
-    value: '/stat',
-    pathname: 'stat',
-    icon: IconTongjifenxi1,
-    show: true,
-    perms: [
-      ConstsUserKBPermission.UserKBPermissionFullControl,
-      ConstsUserKBPermission.UserKBPermissionDataOperate,
-    ],
-  },
-  {
-    label: '贡献',
-    value: '/contribution',
-    pathname: 'contribution',
-    icon: IconGongxian,
-    show: true,
-    perms: [ConstsUserKBPermission.UserKBPermissionFullControl],
-  },
-  {
-    label: '问答',
-    value: '/conversation',
-    pathname: 'conversation',
-    icon: IconDuihualishi1,
-    show: true,
-    perms: [
-      ConstsUserKBPermission.UserKBPermissionFullControl,
-      ConstsUserKBPermission.UserKBPermissionDataOperate,
-    ],
-  },
-  {
-    label: '反馈',
-    value: '/feedback',
-    pathname: 'feedback',
-    icon: IconJushou,
-    show: true,
-    perms: [
-      ConstsUserKBPermission.UserKBPermissionFullControl,
-      ConstsUserKBPermission.UserKBPermissionDataOperate,
     ],
   },
   {
@@ -131,14 +82,6 @@ const Sidebar = () => {
         overflow: 'auto',
       }}
     >
-      <Stack
-        direction={'row'}
-        alignItems={'center'}
-        justifyContent={'center'}
-        sx={{ flexShrink: 0 }}
-      >
-        <Avatar src={Logo} sx={{ width: 30, height: 30 }} />
-      </Stack>
       <Box
         sx={{
           fontSize: '16px',
@@ -149,7 +92,7 @@ const Sidebar = () => {
           borderBottom: `1px solid ${theme.palette.divider}`,
         }}
       >
-        PandaWiki
+        内网手册
       </Box>
       <Stack sx={{ py: 2, flexGrow: 1 }} gap={1}>
         {menus.map(it => {
@@ -201,9 +144,6 @@ const Sidebar = () => {
             </NavLink>
           );
         })}
-      </Stack>
-      <Stack gap={1} sx={{ flexShrink: 0 }}>
-        <Version />
       </Stack>
     </Stack>
   );

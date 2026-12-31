@@ -1,6 +1,6 @@
 # ============================================================
 # PandaWiki 单镜像构建 (All-in-One)
-# 包含: Go API + Consumer + Migrate + Admin (nginx) + App (Next.js)
+# 包含: Go API + Migrate + Admin (nginx) + App (Next.js)
 # ============================================================
 
 # ---- Stage 1: 构建 Go 后端 ----
@@ -19,11 +19,9 @@ ARG VERSION=latest
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
     go build -ldflags "-s -w -extldflags '-static' -X github.com/chaitin/panda-wiki/telemetry.Version=${VERSION}" \
-      -o /build/panda-wiki-api cmd/api/main.go cmd/api/wire_gen.go \
+      -o /build/panda-wiki-api ./cmd/api \
     && go build -ldflags "-s -w -extldflags '-static' -X github.com/chaitin/panda-wiki/telemetry.Version=${VERSION}" \
-      -o /build/panda-wiki-consumer cmd/consumer/main.go cmd/consumer/wire_gen.go \
-    && go build -ldflags "-s -w -extldflags '-static' -X github.com/chaitin/panda-wiki/telemetry.Version=${VERSION}" \
-      -o /build/panda-wiki-migrate cmd/migrate/main.go cmd/migrate/wire_gen.go
+      -o /build/panda-wiki-migrate ./cmd/migrate
 
 # ---- Stage 2: 构建前端 ----
 FROM node:22-alpine AS web-builder
@@ -56,7 +54,7 @@ RUN apk update \
     && apk upgrade \
     && apk add --no-cache \
        ca-certificates tzdata nginx supervisor gettext openssl postgresql-client \
-    && update-ca-certificates 2>/dev/null || true \
+    && update-ca-certificates \
     && rm -rf /var/cache/apk/* \
     && mkdir -p /var/log/supervisor /app/run
 
@@ -64,7 +62,6 @@ WORKDIR /app
 
 # --- 复制 Go 二进制 ---
 COPY --from=go-builder /build/panda-wiki-api /app/panda-wiki-api
-COPY --from=go-builder /build/panda-wiki-consumer /app/panda-wiki-consumer
 COPY --from=go-builder /build/panda-wiki-migrate /app/panda-wiki-migrate
 COPY --from=go-builder /src/store/pg/migration /app/migration
 
@@ -94,9 +91,11 @@ COPY deploy/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 # --- 启动脚本 ---
 COPY deploy/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
+RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 
 ENV NODE_ENV=production
+ENV MANUAL_MODE=true
+ENV RAG_PROVIDER=fts
 ENV PORT=3010
 ENV HOSTNAME=0.0.0.0
 

@@ -139,7 +139,7 @@ func (u *KnowledgeBaseUsecase) GetKnowledgeBase(ctx context.Context, kbID string
 // 单镜像部署模式下，Nginx 通过 auth_request 在每次请求前调用本接口，
 // 使得新建/切换知识库后无需重启容器即可生效。
 //
-// 匹配优先级：
+// 手册模式只接受唯一的显式域名和端口组合。其他模式匹配优先级：
 //  1. host 完全匹配 + port 完全匹配
 //  2. host 通配（0.0.0.0/*/空）+ port 完全匹配
 //  3. port 完全匹配（忽略 host）
@@ -174,6 +174,27 @@ func (u *KnowledgeBaseUsecase) ResolveKBIDByHostPort(ctx context.Context, host s
 	}
 
 	host = strings.ToLower(strings.TrimSpace(host))
+	if config.IsManualMode() {
+		if isWildcardHost(host) || port < 1 || port > 65535 {
+			return "", nil
+		}
+		var id string
+		for _, kb := range kbList {
+			if !portMatches(kb) {
+				continue
+			}
+			for _, candidate := range kb.AccessSettings.Hosts {
+				if strings.EqualFold(strings.TrimSpace(candidate), host) {
+					if id != "" && id != kb.ID {
+						return "", nil
+					}
+					id = kb.ID
+					break
+				}
+			}
+		}
+		return id, nil
+	}
 
 	var exactMatch, wildcardMatch, portOnlyMatch *domain.KnowledgeBaseListItem
 	for _, kb := range kbList {
@@ -245,6 +266,18 @@ func (u *KnowledgeBaseUsecase) DeleteKnowledgeBase(ctx context.Context, kbID str
 }
 
 func (u *KnowledgeBaseUsecase) CreateKBRelease(ctx context.Context, req *domain.CreateKBReleaseReq, userId string) (string, error) {
+	release := &domain.KBRelease{
+		KBID:        req.KBID,
+		Message:     req.Message,
+		Tag:         req.Tag,
+		PublisherId: userId,
+	}
+	if config.IsManualMode() {
+		if err := u.repo.PublishManualRelease(ctx, release, req.NodeIDs); err != nil {
+			return "", fmt.Errorf("publish manual release: %w", err)
+		}
+		return release.ID, nil
+	}
 	if len(req.NodeIDs) > 0 {
 		// create published nodes
 		releaseIDs, err := u.nodeRepo.CreateNodeReleases(ctx, req.KBID, userId, req.NodeIDs)
@@ -267,14 +300,8 @@ func (u *KnowledgeBaseUsecase) CreateKBRelease(ctx context.Context, req *domain.
 		}
 	}
 
-	release := &domain.KBRelease{
-		ID:          uuid.New().String(),
-		KBID:        req.KBID,
-		Message:     req.Message,
-		Tag:         req.Tag,
-		PublisherId: userId,
-		CreatedAt:   time.Now(),
-	}
+	release.ID = uuid.New().String()
+	release.CreatedAt = time.Now()
 	if err := u.repo.CreateKBRelease(ctx, release); err != nil {
 		return "", fmt.Errorf("failed to create kb release: %w", err)
 	}

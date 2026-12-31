@@ -50,7 +50,7 @@ func NewAppUsecase(
 	kbRepo *pg.KnowledgeBaseRepository,
 	nodeUsecase *NodeUsecase,
 	logger *log.Logger,
-	config *config.Config,
+	cfg *config.Config,
 	chatUsecase *ChatUsecase,
 	cache *cache.Cache,
 ) *AppUsecase {
@@ -63,7 +63,7 @@ func NewAppUsecase(
 		nodeRepo:     nodeRepo,
 		kbRepo:       kbRepo,
 		logger:       logger.WithModule("usecase.app"),
-		config:       config,
+		config:       cfg,
 		cache:        cache,
 		dingTalkBots: make(map[string]*dingtalk.DingTalkClient),
 		feishuBots:   make(map[string]*feishu.FeishuClient),
@@ -71,6 +71,9 @@ func NewAppUsecase(
 		discordBots:  make(map[string]*discord.DiscordClient),
 	}
 
+	if config.IsManualMode() {
+		return u
+	}
 	// Initialize all valid DingTalkBot, FeishuBot, LarkBot and DiscordBot instances
 	apps, err := u.repo.GetAppsByTypes(context.Background(), []domain.AppType{domain.AppTypeDingTalkBot, domain.AppTypeFeishuBot, domain.AppTypeLarkBot, domain.AppTypeDisCordBot})
 	if err != nil {
@@ -100,6 +103,12 @@ func (u *AppUsecase) ValidateUpdateApp(ctx context.Context, id string, req *doma
 		return err
 	}
 
+	if config.IsManualMode() && (app.KBID != req.KbID || !manualAppType(app.Type)) {
+		return domain.ErrPermissionDenied
+	}
+	if req.Settings == nil {
+		return nil
+	}
 	limitation := domain.GetBaseEditionLimitation(ctx)
 	if !limitation.AllowCopyProtection && app.Settings.CopySetting != req.Settings.CopySetting {
 		return domain.ErrPermissionDenied
@@ -163,6 +172,9 @@ func (u *AppUsecase) ValidateUpdateApp(ctx context.Context, id string, req *doma
 }
 
 func (u *AppUsecase) UpdateApp(ctx context.Context, id string, appRequest *domain.UpdateAppReq) error {
+	if config.IsManualMode() {
+		return u.repo.UpdateApp(ctx, id, appRequest.KbID, appRequest)
+	}
 	if err := u.handleBotAuths(ctx, id, appRequest.Settings); err != nil {
 		return err
 	}
@@ -424,7 +436,20 @@ func (u *AppUsecase) updateDisCordBot(app *domain.App) {
 	u.discordBots[app.ID] = discordBots
 }
 
+func manualAppType(t domain.AppType) bool {
+	return t == domain.AppTypeWeb || t == domain.AppTypeWidget
+}
+
 func (u *AppUsecase) DeleteApp(ctx context.Context, id, kbID string) error {
+	if config.IsManualMode() {
+		app, err := u.repo.GetAppDetail(ctx, id)
+		if err != nil {
+			return err
+		}
+		if app.KBID != kbID || !manualAppType(app.Type) {
+			return domain.ErrPermissionDenied
+		}
+	}
 	return u.repo.DeleteApp(ctx, id, kbID)
 }
 
@@ -438,6 +463,9 @@ func (u *AppUsecase) GetLarkBotClient(appID string) (*lark.LarkClient, bool) {
 }
 
 func (u *AppUsecase) GetAppDetailByKBIDAndAppType(ctx context.Context, kbID string, appType domain.AppType) (*domain.AppDetailResp, error) {
+	if config.IsManualMode() && !manualAppType(appType) {
+		return nil, domain.ErrPermissionDenied
+	}
 	app, err := u.repo.GetOrCreateAppByKBIDAndType(ctx, kbID, appType)
 	if err != nil {
 		return nil, err
@@ -767,6 +795,11 @@ func (u *AppUsecase) GetWidgetAppInfo(ctx context.Context, kbID string) (*domain
 			RecommendQuestions: widgetApp.Settings.WidgetBotSettings.RecommendQuestions,
 			WidgetBotSettings:  widgetApp.Settings.WidgetBotSettings,
 		},
+	}
+	if config.IsManualMode() {
+		// 仅调整公开响应的值副本，保留后台原有的问答配置。
+		appInfo.Settings.WidgetBotSettings.SearchMode = "doc"
+		appInfo.Settings.WidgetBotSettings.DefaultSearchTab = "doc"
 	}
 	if len(widgetApp.Settings.WidgetBotSettings.RecommendNodeIDs) > 0 {
 		nodes, err := u.nodeUsecase.GetRecommendNodeList(ctx, &domain.GetRecommendNodeListReq{

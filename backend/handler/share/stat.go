@@ -26,6 +26,9 @@ func NewShareStatHandler(baseHandler *handler.BaseHandler, echo *echo.Echo, useC
 		logger:      logger.WithModule("handler.share.stat"),
 	}
 
+	if h.ManualMode() {
+		return h
+	}
 	group := echo.Group("/share/v1/stat")
 	group.POST("/page", h.RecordPage, h.ShareAuthMiddleware.Authorize)
 	return h

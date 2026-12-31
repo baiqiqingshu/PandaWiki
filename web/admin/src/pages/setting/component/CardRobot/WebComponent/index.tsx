@@ -1,9 +1,7 @@
-import { FreeSoloAutocomplete } from '@/components/FreeSoloAutocomplete';
 import ShowText from '@/components/ShowText';
 import UploadFile from '@/components/UploadFile';
 import VersionMask from '@/components/VersionMask';
 import { PROFESSION_VERSION_PERMISSION } from '@/constant/version';
-import { useCommitPendingInput } from '@/hooks';
 import { getApiV1AppDetail, putApiV1App } from '@/request/App';
 import {
   DomainAppDetailResp,
@@ -18,7 +16,6 @@ import {
   Button,
   Collapse,
   FormControlLabel,
-  Link,
   Radio,
   RadioGroup,
   Stack,
@@ -59,9 +56,7 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
       modal_position: 'follow',
       copyright_hide_enabled: '0',
       copyright_info: '',
-      search_mode: 'all',
-      default_search_tab: 'doc',
-      catalog_visible: '0',
+      catalog_visible: '1',
       placeholder: '',
       recommend_questions: [] as string[],
       // recommend_node_ids: [] as string[],
@@ -70,19 +65,9 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
 
   const [url, setUrl] = useState<string>('');
 
-  const recommend_questions = watch('recommend_questions') || [];
-  // const recommend_node_ids = watch('recommend_node_ids') || [];
   const btn_style = watch('btn_style') || 'side_sticky';
   const copyright_hide_enabled = watch('copyright_hide_enabled') || '0';
   const isCustomButton = btn_style === 'btn_trigger';
-
-  const recommendQuestionsField = useCommitPendingInput<string>({
-    value: recommend_questions,
-    setValue: value => {
-      setIsEdit(true);
-      setValue('recommend_questions', value);
-    },
-  });
 
   useEffect(() => {
     if (kb.access_settings?.base_url) {
@@ -97,10 +82,10 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
     }
     const { ssl_ports = [], ports = [] } = kb.access_settings || {};
 
-    if (ssl_ports) {
+    if (ssl_ports?.length) {
       if (ssl_ports.includes(443)) setUrl(`https://${host}`);
       else if (ssl_ports.length > 0) setUrl(`https://${host}:${ssl_ports[0]}`);
-    } else if (ports) {
+    } else if (ports?.length) {
       if (ports.includes(80)) setUrl(`http://${host}`);
       else if (ports.length > 0) setUrl(`http://${host}:${ports[0]}`);
     } else {
@@ -118,12 +103,10 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
         btn_style: widget?.btn_style || 'side_sticky',
         btn_id: widget?.btn_id || '',
         btn_position: widget?.btn_position || 'bottom_right',
-        btn_text: widget?.btn_text || '在线客服',
+        btn_text: widget?.btn_text || '内网手册',
         btn_logo: widget?.btn_logo || '',
         modal_position: widget?.modal_position || 'follow',
-        search_mode: widget?.search_mode || 'all',
-        default_search_tab: widget?.default_search_tab || 'doc',
-        catalog_visible: widget?.catalog_visible === true ? '1' : '0',
+        catalog_visible: widget?.catalog_visible === false ? '0' : '1',
         placeholder: widget?.placeholder || '',
         disclaimer: widget?.disclaimer || '',
         copyright_hide_enabled:
@@ -144,6 +127,8 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
         kb_id,
         settings: {
           widget_bot_settings: {
+            // 保留当前表单不编辑的搜索模式、默认标签等历史配置。
+            ...detail.settings?.widget_bot_settings,
             ...data,
             is_open: data.is_open === 1 ? true : false,
             copyright_hide_enabled:
@@ -165,31 +150,9 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
   }, [kb]);
 
   return (
-    <SettingCardItem
-      title='网页挂件机器人'
-      isEdit={isEdit}
-      onSubmit={onSubmit}
-      more={
-        <Link
-          component='a'
-          href='https://pandawiki.docs.baizhi.cloud/node/0197f335-a1a8-786c-95df-0848f61fb98a'
-          target='_blank'
-          sx={{
-            fontSize: 14,
-            textDecoration: 'none',
-            fontWeight: 'normal',
-            ml: 1,
-            '&:hover': {
-              fontWeight: 'bold',
-            },
-          }}
-        >
-          使用方法
-        </Link>
-      }
-    >
+    <SettingCardItem title='网页挂件' isEdit={isEdit} onSubmit={onSubmit}>
       <Stack spacing={3}>
-        <FormItem label='网页挂件机器人'>
+        <FormItem label='网页挂件'>
           <Controller
             control={control}
             name='is_open'
@@ -523,79 +486,6 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
                       />
                     </FormItem>
                     <FormItem
-                      label='搜索模式'
-                      sx={{ alignItems: 'flex-start' }}
-                      labelSx={{ mt: 1 }}
-                    >
-                      <Controller
-                        control={control}
-                        name='search_mode'
-                        render={({ field }) => (
-                          <RadioGroup
-                            row
-                            {...field}
-                            onChange={e => {
-                              field.onChange(e.target.value);
-                              setIsEdit(true);
-                            }}
-                          >
-                            <FormControlLabel
-                              value='all'
-                              control={<Radio size='small' />}
-                              label={<Box sx={{ width: 100 }}>双模式切换</Box>}
-                            />
-                            <FormControlLabel
-                              value='qa'
-                              control={<Radio size='small' />}
-                              label={
-                                <Box sx={{ width: 100 }}>智能问答模式</Box>
-                              }
-                            />
-                            <FormControlLabel
-                              value='doc'
-                              control={<Radio size='small' />}
-                              label={
-                                <Box sx={{ width: 100 }}>搜索文档模式</Box>
-                              }
-                            />
-                          </RadioGroup>
-                        )}
-                      />
-                    </FormItem>
-                    {watch('search_mode') === 'all' && (
-                      <FormItem
-                        label='默认搜索标签页'
-                        sx={{ alignItems: 'flex-start' }}
-                        labelSx={{ mt: 1 }}
-                      >
-                        <Controller
-                          control={control}
-                          name='default_search_tab'
-                          render={({ field }) => (
-                            <RadioGroup
-                              row
-                              {...field}
-                              onChange={e => {
-                                field.onChange(e.target.value);
-                                setIsEdit(true);
-                              }}
-                            >
-                              <FormControlLabel
-                                value='doc'
-                                control={<Radio size='small' />}
-                                label={<Box sx={{ width: 100 }}>文档搜索</Box>}
-                              />
-                              <FormControlLabel
-                                value='qa'
-                                control={<Radio size='small' />}
-                                label={<Box sx={{ width: 100 }}>智能问答</Box>}
-                              />
-                            </RadioGroup>
-                          )}
-                        />
-                      </FormItem>
-                    )}
-                    <FormItem
                       label='文档目录'
                       sx={{ alignItems: 'flex-start' }}
                       labelSx={{ mt: 1 }}
@@ -638,7 +528,7 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
                           <TextField
                             fullWidth
                             {...field}
-                            placeholder='问问 AI 吧'
+                            placeholder='搜索文档'
                             error={!!errors.placeholder}
                             helperText={errors.placeholder?.message}
                             onChange={event => {
@@ -649,29 +539,6 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
                         )}
                       />
                     </FormItem>
-                    <FormItem
-                      label='推荐问题'
-                      sx={{ alignItems: 'flex-start' }}
-                      labelSx={{ mt: 1 }}
-                    >
-                      <FreeSoloAutocomplete
-                        {...recommendQuestionsField}
-                        placeholder='回车确认，填写下一个推荐问题'
-                      />
-                    </FormItem>
-                    {/* <FormItem
-                      label='推荐文档'
-                      sx={{ alignItems: 'flex-start' }}
-                      labelSx={{ mt: 1 }}
-                    >
-                      <RecommendDocDragList
-                        ids={recommend_node_ids}
-                        onChange={(value: string[]) => {
-                          setIsEdit(true);
-                          setValue('recommend_node_ids', value);
-                        }}
-                      />
-                    </FormItem> */}
                     <VersionMask permission={PROFESSION_VERSION_PERMISSION}>
                       <FormItem
                         label='版权信息'
@@ -731,29 +598,6 @@ const CardRobotWebComponent = ({ kb }: CardRobotWebComponentProps) => {
                           />
                         </FormItem>
                       )}
-                      <FormItem
-                        label='免责声明'
-                        sx={{ alignItems: 'flex-start' }}
-                        labelSx={{ mt: 1 }}
-                      >
-                        <Controller
-                          control={control}
-                          name='disclaimer'
-                          render={({ field }) => (
-                            <TextField
-                              fullWidth
-                              {...field}
-                              placeholder='本回答由 PandaWiki AI 自动生成，仅供参考。'
-                              error={!!errors.disclaimer}
-                              helperText={errors.disclaimer?.message}
-                              onChange={event => {
-                                setIsEdit(true);
-                                field.onChange(event);
-                              }}
-                            />
-                          )}
-                        />
-                      </FormItem>
                     </VersionMask>
                   </Stack>
                 </Collapse>

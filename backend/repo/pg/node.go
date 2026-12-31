@@ -827,7 +827,7 @@ func (r *NodeRepository) GetNodeReleaseDetailByKBIDAndID(ctx context.Context, kb
 	var node *shareV1.ShareNodeDetailResp
 	if err := r.db.WithContext(ctx).
 		Model(&domain.KBReleaseNodeRelease{}).
-		Select("node_releases.*, nodes.permissions, nodes.creator_id").
+		Select("node_releases.*, node_releases.id AS release_id, nodes.permissions, nodes.creator_id").
 		Joins("LEFT JOIN node_releases ON node_releases.id = kb_release_node_releases.node_release_id").
 		Joins("LEFT JOIN nodes ON nodes.id = kb_release_node_releases.node_id").
 		Where("kb_release_node_releases.release_id = ?", kbRelease.ID).
@@ -958,6 +958,24 @@ func (r *NodeRepository) TraverseNodesByCursor(ctx context.Context, callback fun
 	return nil
 }
 
+func newNodeRelease(node *domain.Node, userID string) *domain.NodeRelease {
+	return &domain.NodeRelease{
+		ID:          uuid.New().String(),
+		KBID:        node.KBID,
+		PublisherId: userID,
+		EditorId:    node.EditorId,
+		NodeID:      node.ID,
+		Type:        node.Type,
+		Name:        node.Name,
+		Meta:        node.Meta,
+		Content:     node.Content,
+		ParentID:    node.ParentID,
+		Position:    node.Position,
+		CreatedAt:   node.CreatedAt,
+		UpdatedAt:   time.Now(),
+	}
+}
+
 // CreateNodeReleases create node releases
 func (r *NodeRepository) CreateNodeReleases(ctx context.Context, kbID, userId string, nodeIDs []string) ([]string, error) {
 	releaseIDs := make([]string, 0)
@@ -976,22 +994,7 @@ func (r *NodeRepository) CreateNodeReleases(ctx context.Context, kbID, userId st
 		}
 		nodeReleases := make([]*domain.NodeRelease, len(updatedNodes))
 		for i, updatedNode := range updatedNodes {
-			// create node release
-			nodeRelease := &domain.NodeRelease{
-				ID:          uuid.New().String(),
-				KBID:        kbID,
-				PublisherId: userId,
-				EditorId:    updatedNode.EditorId,
-				NodeID:      updatedNode.ID,
-				Type:        updatedNode.Type,
-				Name:        updatedNode.Name,
-				Meta:        updatedNode.Meta,
-				Content:     updatedNode.Content,
-				ParentID:    updatedNode.ParentID,
-				Position:    updatedNode.Position,
-				CreatedAt:   updatedNode.CreatedAt,
-				UpdatedAt:   time.Now(),
-			}
+			nodeRelease := newNodeRelease(updatedNode, userId)
 			nodeReleases[i] = nodeRelease
 			releaseIDs = append(releaseIDs, nodeRelease.ID)
 		}

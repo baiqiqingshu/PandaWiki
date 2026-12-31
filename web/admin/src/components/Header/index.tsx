@@ -1,17 +1,16 @@
 import { getApiV1KnowledgeBaseDetail } from '@/request/KnowledgeBase';
 import { useAppSelector, useAppDispatch } from '@/store';
 import { setKbDetail } from '@/store/slices/config';
+import { logout } from '@/utils/logout';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { Button, IconButton, Stack, Tooltip } from '@mui/material';
-import { message, Modal } from '@ctzhian/ui';
+import { Modal } from '@ctzhian/ui';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import System from '../System';
 import Bread from './Bread';
 import { IconDengchu } from '@panda-wiki/icons';
 
 const Header = () => {
-  const navigate = useNavigate();
   const { kb_id } = useAppSelector(state => state.config);
   const dispatch = useAppDispatch();
   const [wikiUrl, setWikiUrl] = useState<string>('');
@@ -102,13 +101,7 @@ const Header = () => {
       <Modal
         open={logoutConfirmOpen}
         onCancel={() => setLogoutConfirmOpen(false)}
-        onOk={() => {
-          message.success('退出登录成功，请重新登录');
-          setTimeout(() => {
-            localStorage.removeItem('panda_wiki_token');
-            navigate('/login');
-          }, 1500);
-        }}
+        onOk={logout}
         cancelButtonProps={{
           variant: 'outlined',
           sx: { '&:hover': { borderColor: 'grey.300' } },

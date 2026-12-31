@@ -194,6 +194,11 @@ func (r *AuthRepo) CreateAuth(ctx context.Context, auth *domain.Auth) error {
 	return r.db.WithContext(ctx).Model(&domain.Auth{}).Create(auth).Error
 }
 
+// Serialize the identity lookup and license count through transaction completion.
+func lockAuthKB(tx *gorm.DB, kbID string) error {
+	return tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "auth:"+kbID).Error
+}
+
 func (r *AuthRepo) DeleteAuth(ctx context.Context, kbID string, authId int64) error {
 	return r.db.WithContext(ctx).Where("kb_id = ? and id = ?", kbID, authId).Delete(&domain.Auth{}).Error
 }
@@ -273,7 +278,7 @@ func (r *AuthRepo) GetOrCreateAuth(ctx context.Context, auth *domain.Auth, sourc
 
 	licenseEdition, _ := ctx.Value(consts.ContextKeyEdition).(consts.LicenseEdition)
 
-	if licenseEdition < consts.LicenseEditionEnterprise {
+	if r.cache.Postgres == nil && licenseEdition < consts.LicenseEditionEnterprise {
 		rdsKey := fmt.Sprintf("GetOrCreateAuth:%s", auth.KBID)
 		if !r.cache.AcquireLock(ctx, rdsKey) {
 			return nil, errors.New("rate limit exceeded, please try again later")
@@ -282,6 +287,11 @@ func (r *AuthRepo) GetOrCreateAuth(ctx context.Context, auth *domain.Auth, sourc
 	}
 
 	if err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if r.cache.Postgres != nil {
+			if err := lockAuthKB(tx, auth.KBID); err != nil {
+				return err
+			}
+		}
 		var existing domain.Auth
 		err := tx.Model(&domain.Auth{}).
 			Where("kb_id = ?", auth.KBID).

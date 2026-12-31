@@ -37,7 +37,11 @@ func createApp() (*App, error) {
 	}
 	logger := log.NewLogger(configConfig)
 	readOnlyMiddleware := middleware.NewReadonlyMiddleware(logger)
-	cacheCache, err := cache.NewCache(configConfig)
+	db, err := pg.NewDB(configConfig)
+	if err != nil {
+		return nil, err
+	}
+	cacheCache, err := cache.NewCache(configConfig, db)
 	if err != nil {
 		return nil, err
 	}
@@ -48,10 +52,6 @@ func createApp() (*App, error) {
 	echo := http.NewEcho(logger, configConfig, readOnlyMiddleware, sessionMiddleware)
 	httpServer := &http.HTTPServer{
 		Echo: echo,
-	}
-	db, err := pg.NewDB(configConfig)
-	if err != nil {
-		return nil, err
 	}
 	userAccessRepository := pg2.NewUserAccessRepository(db, logger)
 	apiTokenRepo := pg2.NewAPITokenRepo(db, logger, cacheCache)

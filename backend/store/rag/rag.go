@@ -63,11 +63,14 @@ type RAGService interface {
 	DeleteModel(ctx context.Context, model *domain.Model) error
 }
 
-func NewRAGService(config *config.Config, db *pg.DB, logger *log.Logger) (RAGService, error) {
-	switch config.RAG.Provider {
+func NewRAGService(cfg *config.Config, db *pg.DB, logger *log.Logger) (RAGService, error) {
+	if config.IsManualMode() {
+		return NewPgFTSRAG(db, logger), nil
+	}
+	switch cfg.RAG.Provider {
 	case "ct":
 		// 使用 RAGRouter 支持动态切换
-		return NewRAGRouter(config, db, logger)
+		return NewRAGRouter(cfg, db, logger)
 	case "noop":
 		logger.Info("Using NoopRAG (RAG explicitly disabled)")
 		return NewNoopRAG(logger), nil
@@ -76,9 +79,9 @@ func NewRAGService(config *config.Config, db *pg.DB, logger *log.Logger) (RAGSer
 		return NewPgFTSRAG(db, logger), nil
 	case "":
 		// 默认使用 RAGRouter（支持动态切换，默认 FTS）
-		return NewRAGRouter(config, db, logger)
+		return NewRAGRouter(cfg, db, logger)
 	default:
-		return nil, fmt.Errorf("unsupported RAG provider: %s", config.RAG.Provider)
+		return nil, fmt.Errorf("unsupported RAG provider: %s", cfg.RAG.Provider)
 	}
 }
 

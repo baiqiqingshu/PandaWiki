@@ -41,6 +41,9 @@ export const copyText = (text: string, callback?: () => void) => {
     textArea.style.opacity = '0';
     textArea.style.left = '-9999px';
     textArea.style.top = '-9999px';
+    if (text.startsWith(`${location.origin}${location.pathname}?hit=`)) {
+      textArea.dataset.positionLink = 'true';
+    }
     document.body.appendChild(textArea);
     textArea.focus();
     textArea.select();

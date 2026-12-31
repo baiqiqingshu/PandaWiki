@@ -1,6 +1,4 @@
-import Logo from '@/assets/images/logo.png';
 import { Avatar as MuiAvatar, SxProps } from '@mui/material';
-import { IconDandulogo } from '@panda-wiki/icons';
 import { ReactNode } from 'react';
 
 interface AvatarProps {
@@ -12,43 +10,18 @@ interface AvatarProps {
 }
 
 const Avatar = (props: AvatarProps) => {
-  const src = props.src;
-
-  const LogoIcon = (
-    <IconDandulogo
-      sx={{ width: '100%', height: '100%', color: 'text.primary' }}
-    />
-  );
-
-  const errorNode = props.errorIcon || props.errorImg || LogoIcon;
-
-  if (props.errorIcon || props.errorImg) {
-    return (
-      <MuiAvatar
-        sx={{
-          img: { objectFit: 'contain' },
-          bgcolor: 'transparent',
-          ...props.sx,
-        }}
-        src={src}
-        variant='square'
-      >
-        {errorNode}
-      </MuiAvatar>
-    );
-  }
-
   return (
     <MuiAvatar
       sx={{
         img: { objectFit: 'contain' },
         bgcolor: 'transparent',
+        color: 'text.primary',
         ...props.sx,
       }}
-      src={src || Logo}
+      src={props.src}
       variant='square'
     >
-      {errorNode}
+      {props.errorIcon || props.errorImg || '册'}
     </MuiAvatar>
   );
 };

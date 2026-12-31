@@ -233,13 +233,6 @@ const AddRole = ({ open, onCancel, onOk, selectedIds }: AddRoleProps) => {
             文档管理{' '}
             <VersionCanUse permission={PROFESSION_VERSION_PERMISSION} />
           </MenuItem>
-          <MenuItem
-            value={ConstsUserKBPermission.UserKBPermissionDataOperate}
-            disabled={!isPro}
-          >
-            数据运营{' '}
-            <VersionCanUse permission={PROFESSION_VERSION_PERMISSION} />
-          </MenuItem>
         </Select>
       </FormItem>
     </Modal>

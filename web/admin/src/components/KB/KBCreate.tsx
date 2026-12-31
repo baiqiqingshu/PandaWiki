@@ -14,6 +14,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { useLocation } from 'react-router-dom';
 import Card from '../Card';
 import FileText from '../UploadFile/FileText';
+import { hostRules } from './hostRules';
 
 // 验证规则常量
 const VALIDATION_RULES = {
@@ -37,13 +38,7 @@ const VALIDATION_RULES = {
       message: '端口号不能大于65535',
     },
   },
-  domain: {
-    pattern: {
-      value:
-        /^(localhost|((([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+[a-zA-Z]{2,})|(\d{1,3}(?:\.\d{1,3}){3})|(\[[0-9a-fA-F:]+\]))$/,
-      message: '请输入有效的域名、IP 或 localhost',
-    },
-  },
+  domain: hostRules,
 };
 
 const KBCreate = () => {
@@ -80,7 +75,7 @@ const KBCreate = () => {
 
   const onSubmit = (value: KnowledgeBaseFormData) => {
     const formData: DomainCreateKnowledgeBaseReq = { name: value.name };
-    if (value.domain) formData.hosts = [value.domain];
+    formData.hosts = [value.domain.toLowerCase()];
     if (value.http) formData.ports = [+value.port];
     if (value.https) {
       formData.ssl_ports = [+value.ssl_port];
@@ -270,7 +265,7 @@ const KBCreate = () => {
             render={({ field }) => (
               <TextField
                 {...field}
-                label='域名'
+                label='阅读站点域名或 IP'
                 fullWidth
                 error={!!errors.domain}
                 helperText={errors.domain?.message}

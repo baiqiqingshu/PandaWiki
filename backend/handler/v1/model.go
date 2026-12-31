@@ -25,6 +25,9 @@ type ModelHandler struct {
 }
 
 func NewModelHandler(echo *echo.Echo, baseHandler *handler.BaseHandler, logger *log.Logger, auth middleware.AuthMiddleware, usecase *usecase.ModelUsecase, llmUsecase *usecase.LLMUsecase) *ModelHandler {
+	if baseHandler.ManualMode() {
+		return &ModelHandler{BaseHandler: baseHandler}
+	}
 	modelkit := modelkit.NewModelKit(logger.Logger)
 	handler := &ModelHandler{
 		BaseHandler: baseHandler,
@@ -313,4 +316,3 @@ func (h *ModelHandler) UpdateSearchModeSetting(c echo.Context) error {
 	}
 	return h.NewResponseWithData(c, nil)
 }
-

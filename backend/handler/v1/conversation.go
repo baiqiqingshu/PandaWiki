@@ -26,6 +26,9 @@ func NewConversationHandler(echo *echo.Echo, baseHandler *handler.BaseHandler, l
 		auth:        auth,
 		usecase:     usecase,
 	}
+	if handler.ManualMode() {
+		return handler
+	}
 	group := echo.Group("/api/v1/conversation", handler.auth.Authorize, handler.auth.ValidateKBUserPerm(consts.UserKBPermissionDataOperate))
 	group.GET("", handler.GetConversationList)
 	group.GET("/detail", handler.GetConversationDetail)

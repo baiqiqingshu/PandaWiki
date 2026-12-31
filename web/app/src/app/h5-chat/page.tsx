@@ -1,3 +1,6 @@
-import H5Chat from '@/views/h5Chat';
+import { redirect } from 'next/navigation';
+import { getServerBasePath } from '@/utils/getServerHeader';
 
-export default H5Chat;
+export default async function LegacyChat() {
+  redirect(`${await getServerBasePath()}/node`);
+}

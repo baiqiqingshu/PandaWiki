@@ -57,11 +57,14 @@ func NewShareChatHandler(
 				return next(c)
 			}
 		})
-	share.POST("/message", h.ChatMessage, h.ShareAuthMiddleware.Authorize)
 	share.POST("/search", h.ChatSearch, h.ShareAuthMiddleware.Authorize)
+	share.POST("/widget/search", h.WidgetSearch, h.ShareAuthMiddleware.Authorize)
+	if h.ManualMode() {
+		return h
+	}
+	share.POST("/message", h.ChatMessage, h.ShareAuthMiddleware.Authorize)
 	share.POST("/completions", h.ChatCompletions)
 	share.POST("/widget", h.ChatWidget)
-	share.POST("/widget/search", h.WidgetSearch)
 	share.POST("/feedback", h.FeedBack)
 	return h
 }
@@ -541,6 +544,7 @@ func (h *ShareChatHandler) WidgetSearch(c echo.Context) error {
 	}
 
 	req.RemoteIP = c.RealIP()
+	req.AuthUserID = domain.GetAuthID(c)
 
 	resp, err := h.chatUsecase.Search(ctx, &req)
 	if err != nil {

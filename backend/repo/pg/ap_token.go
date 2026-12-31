@@ -31,11 +31,13 @@ func NewAPITokenRepo(db *pg.DB, logger *log.Logger, cache *cache.Cache) *APIToke
 func (r *APITokenRepo) GetByTokenWithCache(ctx context.Context, token string) (*domain.APIToken, error) {
 	cacheKey := fmt.Sprintf("api_token:%s", token)
 
-	cachedData, err := r.cache.Get(ctx, cacheKey).Result()
-	if err == nil && cachedData != "" {
-		var apiToken domain.APIToken
-		if err := json.Unmarshal([]byte(cachedData), &apiToken); err == nil {
-			return &apiToken, nil
+	if r.cache.Postgres == nil {
+		cachedData, err := r.cache.Get(ctx, cacheKey).Result()
+		if err == nil && cachedData != "" {
+			var apiToken domain.APIToken
+			if err := json.Unmarshal([]byte(cachedData), &apiToken); err == nil {
+				return &apiToken, nil
+			}
 		}
 	}
 
@@ -48,6 +50,9 @@ func (r *APITokenRepo) GetByTokenWithCache(ctx context.Context, token string) (*
 		return nil, fmt.Errorf("get api token by token failed: %w", err)
 	}
 
+	if r.cache.Postgres != nil {
+		return &apiToken, nil
+	}
 	if tokenData, err := json.Marshal(&apiToken); err == nil {
 		if err := r.cache.Set(ctx, cacheKey, tokenData, 30*time.Minute).Err(); err != nil {
 			r.logger.Warn("failed to cache API token", log.Error(err))

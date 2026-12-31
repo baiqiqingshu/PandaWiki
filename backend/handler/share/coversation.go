@@ -26,6 +26,9 @@ func NewShareConversationHandler(
 		usecase:     usecase,
 	}
 
+	if h.ManualMode() {
+		return h
+	}
 	group := echo.Group("share/v1/conversation",
 		h.ShareAuthMiddleware.Authorize,
 	)

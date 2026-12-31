@@ -27,6 +27,9 @@ func NewStatHandler(baseHandler *handler.BaseHandler, echo *echo.Echo, usecase *
 		logger:      logger.WithModule("handler.v1.stat"),
 	}
 
+	if h.ManualMode() {
+		return h
+	}
 	group := echo.Group("/api/v1/stat", h.auth.Authorize, auth.ValidateKBUserPerm(consts.UserKBPermissionDataOperate))
 
 	// 实时

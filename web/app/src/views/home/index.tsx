@@ -221,20 +221,16 @@ const componentMap = {
 
 const Welcome = () => {
   const basePath = useBasePath();
-  const { mobile = false, kbDetail, setQaModalOpen } = useStore();
+  const {
+    mobile = false,
+    kbDetail,
+    setQaModalOpen,
+    setSearchText,
+  } = useStore();
   const settings = kbDetail?.settings;
-  const onBannerSearch = (
-    searchText: string,
-    type: 'chat' | 'search' = 'chat',
-  ) => {
-    if (searchText.trim()) {
-      if (type === 'chat') {
-        sessionStorage.setItem('chat_search_query', searchText.trim());
-        setQaModalOpen?.(true);
-      } else {
-        sessionStorage.setItem('chat_search_query', searchText.trim());
-      }
-    }
+  const onBannerSearch = (searchText: string) => {
+    setSearchText?.(searchText.trim());
+    setQaModalOpen?.(true);
   };
 
   const TYPE_TO_CONFIG_LABEL = {
@@ -303,9 +299,7 @@ const Welcome = () => {
       case 'question':
         return {
           ...handleQuestionProps(config),
-          onSearch: (text: string) => {
-            onBannerSearch(text, 'chat');
-          },
+          onSearch: onBannerSearch,
         };
     }
   };

@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"github.com/chaitin/panda-wiki/config"
+	"github.com/chaitin/panda-wiki/consts"
 	"github.com/chaitin/panda-wiki/domain"
 	"github.com/chaitin/panda-wiki/handler"
 	"github.com/chaitin/panda-wiki/log"
@@ -36,9 +37,27 @@ func NewFileHandler(echo *echo.Echo, baseHandler *handler.BaseHandler, logger *l
 	}
 	group := echo.Group("/api/v1/file")
 	group.POST("/upload", h.Upload, h.auth.Authorize)
-	group.POST("/upload/url", h.UploadByUrl, h.auth.Authorize)
-	group.POST("/upload/anydoc", h.UploadAnydoc)
+	if !h.ManualMode() {
+		group.POST("/upload/url", h.UploadByUrl, h.auth.Authorize)
+		group.POST("/upload/anydoc", h.UploadAnydoc)
+	}
 	return h
+}
+
+func (h *FileHandler) withUploadTarget(c echo.Context, kbID string, upload func(string) error) error {
+	if ids := c.QueryParams()["kb_id"]; len(ids) > 0 && (len(ids) != 1 || ids[0] != kbID) {
+		return c.JSON(http.StatusBadRequest, domain.PWResponse{Message: "conflicting kb_id"})
+	}
+	if kbID == "" {
+		// Only logged-in users can upload site assets before a KB exists.
+		info := domain.GetAuthInfoFromCtx(c.Request().Context())
+		if info == nil || info.IsToken {
+			return c.JSON(http.StatusForbidden, domain.PWResponse{Message: "Forbidden"})
+		}
+		return upload(uuid.New().String())
+	}
+	check := h.auth.ValidateKBUserPermForID(consts.UserKBPermissionDocManage, kbID)
+	return check(func(echo.Context) error { return upload(kbID) })(c)
 }
 
 // Upload
@@ -52,23 +71,32 @@ func NewFileHandler(echo *echo.Echo, baseHandler *handler.BaseHandler, logger *l
 //	@Success		200		{object}	domain.ObjectUploadResp
 //	@Router			/api/v1/file/upload [post]
 func (h *FileHandler) Upload(c echo.Context) error {
-	cxt := c.Request().Context()
-	kbID := c.FormValue("kb_id")
-	if kbID == "" {
-		kbID = uuid.New().String()
+	form, err := c.MultipartForm()
+	if err != nil {
+		return h.NewResponseWithError(c, "invalid multipart form", err)
+	}
+	ids := form.Value["kb_id"]
+	if len(ids) > 1 || len(form.File["kb_id"]) > 0 {
+		return c.JSON(http.StatusBadRequest, domain.PWResponse{Message: "invalid kb_id"})
+	}
+	var kbID string
+	if len(ids) == 1 {
+		kbID = ids[0]
 	}
 	file, err := c.FormFile("file")
 	if err != nil {
 		return h.NewResponseWithError(c, "failed to get file", err)
 	}
-	key, err := h.fileUsecase.UploadFile(cxt, kbID, file)
-	if err != nil {
-		return h.NewResponseWithError(c, "upload failed", err)
-	}
+	return h.withUploadTarget(c, kbID, func(target string) error {
+		key, err := h.fileUsecase.UploadFile(c.Request().Context(), target, file)
+		if err != nil {
+			return h.NewResponseWithError(c, "upload failed", err)
+		}
 
-	return h.NewResponseWithData(c, domain.ObjectUploadResp{
-		Key:      key,
-		Filename: file.Filename,
+		return h.NewResponseWithData(c, domain.ObjectUploadResp{
+			Key:      key,
+			Filename: file.Filename,
+		})
 	})
 }
 
@@ -94,18 +122,13 @@ func (h *FileHandler) UploadByUrl(c echo.Context) error {
 		return h.NewResponseWithError(c, "validate request body failed", err)
 	}
 
-	kbID := req.KbId
-	if kbID == "" {
-		kbID = uuid.New().String()
-	}
+	return h.withUploadTarget(c, req.KbId, func(target string) error {
+		key, err := h.fileUsecase.UploadFileByUrl(ctx, target, req.Url)
+		if err != nil {
+			return h.NewResponseWithError(c, "upload failed", err)
+		}
 
-	key, err := h.fileUsecase.UploadFileByUrl(ctx, kbID, req.Url)
-	if err != nil {
-		return h.NewResponseWithError(c, "upload failed", err)
-	}
-
-	return h.NewResponseWithData(c, domain.ObjectUploadResp{
-		Key: key,
+		return h.NewResponseWithData(c, domain.ObjectUploadResp{Key: key})
 	})
 }
 

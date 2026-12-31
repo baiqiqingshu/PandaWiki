@@ -1,6 +1,23 @@
 @import './markdown.css';
 @import '@ctzhian/tiptap/dist/index.css';
 
+/* 共享页头和横幅仍带有管理端预览用的问答文案。 */
+#app-theme-root .ai-qa-button-wrapper,
+#app-theme-root
+  .MuiInputBase-root:has(input[readonly])
+  > .MuiStack-root
+  > button.MuiButton-contained {
+  display: none;
+}
+
+#app-theme-root .banner-search-box button.MuiButton-contained {
+  font-size: 0;
+}
+#app-theme-root .banner-search-box button.MuiButton-contained::after {
+  content: '搜索文档';
+  font-size: 12px;
+}
+
 * {
   box-sizing: border-box;
   padding: 0;

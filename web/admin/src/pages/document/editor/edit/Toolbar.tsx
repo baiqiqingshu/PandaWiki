@@ -1,8 +1,4 @@
-import {
-  AiGenerate2Icon,
-  EditorToolbar,
-  UseTiptapReturn,
-} from '@ctzhian/tiptap';
+import { EditorToolbar, UseTiptapReturn } from '@ctzhian/tiptap';
 import ToolbarItem from '@ctzhian/tiptap/dist/component/Toolbar/Item';
 import { Box } from '@mui/material';
 import { IconNeirongguanli } from '@panda-wiki/icons';
@@ -11,17 +7,12 @@ import { createPortal } from 'react-dom';
 
 interface ToolbarProps {
   editorRef: UseTiptapReturn;
-  handleAiGenerate?: () => void;
   handleDocReference?: () => void;
 }
 
 const DOC_REF_SLOT_CLASS = 'doc-reference-slot';
 
-const Toolbar = ({
-  editorRef,
-  handleAiGenerate,
-  handleDocReference,
-}: ToolbarProps) => {
+const Toolbar = ({ editorRef, handleDocReference }: ToolbarProps) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
 
@@ -84,17 +75,7 @@ const Toolbar = ({
         mx: 1,
       }}
     >
-      <EditorToolbar
-        editor={editorRef.editor}
-        menuInToolbarMore={[
-          {
-            id: 'ai',
-            label: '文本润色',
-            icon: <AiGenerate2Icon sx={{ fontSize: '1rem' }} />,
-            onClick: handleAiGenerate,
-          },
-        ]}
-      />
+      <EditorToolbar editor={editorRef.editor} />
       {slotEl &&
         createPortal(
           <ToolbarItem

@@ -92,7 +92,7 @@ const Item = forwardRef<HTMLDivElement, ItemProps>(
               <Box
                 sx={{ color: 'warning.main', fontSize: 12, lineHeight: '21px' }}
               >
-                暂无摘要，可前往文档页生成并发布
+                暂无摘要，可前往文档页编辑并发布
               </Box>
             ) : null}
             {item.recommend_nodes && item.recommend_nodes.length > 0 && (

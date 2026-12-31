@@ -99,12 +99,7 @@ const AuthTypeModal = ({
 
   return (
     <>
-      <Modal
-        open={open}
-        footer={null}
-        title='关于 PandaWiki'
-        onCancel={onClose}
-      >
+      <Modal open={open} footer={null} title='关于内网手册' onCancel={onClose}>
         <Stack gap={1} sx={{ fontSize: 14, lineHeight: '32px' }}>
           <Stack direction={'row'} alignItems={'center'}>
             <Box sx={{ width: 120, flexShrink: 0 }}>当前版本</Box>

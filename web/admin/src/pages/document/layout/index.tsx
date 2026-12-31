@@ -26,7 +26,6 @@ import { Stack } from '@mui/material';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ExportDialog from '../component/ExportDialog';
 import ImportDialog from '../component/ImportDialog';
-import RagErrorReStart from '../component/RagErrorReStart';
 import DocPageHeader from './DocPageHeader';
 import DocPageList from './DocPageList';
 import DocPageNavs from './DocPageNavs';
@@ -43,8 +42,6 @@ const Content = () => {
 
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishIds, setPublishIds] = useState<string[]>([]);
-  const [ragOpen, setRagOpen] = useState(false);
-  const [ragIds, setRagIds] = useState<string[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [groups, setGroups] = useState<
@@ -246,10 +243,6 @@ const Content = () => {
           setPublishIds([]);
           setPublishOpen(true);
         }}
-        onRagClick={() => {
-          setRagIds([]);
-          setRagOpen(true);
-        }}
         onExportClick={() => setExportOpen(true)}
         onImportClick={() => setImportOpen(true)}
         refreshTrigger={refreshTrigger}
@@ -285,10 +278,6 @@ const Content = () => {
               setPublishIds(ids ?? []);
               setPublishOpen(true);
             }}
-            onRagOpen={ids => {
-              setRagIds(ids ?? []);
-              setRagOpen(true);
-            }}
             registerTreeDragHandlers={handlers => {
               treeDragHandlersRef.current = handlers;
             }}
@@ -301,15 +290,6 @@ const Content = () => {
         onClose={() => {
           setPublishOpen(false);
           setPublishIds([]);
-        }}
-        refresh={refresh}
-      />
-      <RagErrorReStart
-        open={ragOpen}
-        defaultSelected={ragIds}
-        onClose={() => {
-          setRagOpen(false);
-          setRagIds([]);
         }}
         refresh={refresh}
       />

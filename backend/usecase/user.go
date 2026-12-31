@@ -2,11 +2,9 @@ package usecase
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 
 	v1 "github.com/chaitin/panda-wiki/api/user/v1"
 	"github.com/chaitin/panda-wiki/config"
@@ -23,16 +21,6 @@ type UserUsecase struct {
 }
 
 func NewUserUsecase(repo *pg.UserRepository, logger *log.Logger, config *config.Config) (*UserUsecase, error) {
-	if config.AdminPassword != "" {
-		if err := repo.UpsertDefaultUser(context.Background(), &domain.User{
-			ID:       uuid.New().String(),
-			Account:  "admin",
-			Password: config.AdminPassword,
-			Role:     consts.UserRoleAdmin,
-		}); err != nil {
-			return nil, fmt.Errorf("failed to create default user: %w", err)
-		}
-	}
 	return &UserUsecase{
 		repo:   repo,
 		logger: logger.WithModule("usecase.user"),

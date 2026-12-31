@@ -148,6 +148,16 @@ func (m *JWTMiddleware) ValidateUserRole(role consts.UserRole) echo.MiddlewareFu
 func (m *JWTMiddleware) ValidateKBUserPerm(perm consts.UserKBPermission) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			kbID, _ := GetKbID(c)
+			return m.ValidateKBUserPermForID(perm, kbID)(next)(c)
+		}
+	}
+}
+
+// ValidateKBUserPermForID checks the exact target already parsed by the handler.
+func (m *JWTMiddleware) ValidateKBUserPermForID(perm consts.UserKBPermission, kbId string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
 			authInfo := domain.GetAuthInfoFromCtx(c.Request().Context())
 			if authInfo == nil {
 				return c.JSON(http.StatusUnauthorized, domain.PWResponse{
@@ -155,8 +165,6 @@ func (m *JWTMiddleware) ValidateKBUserPerm(perm consts.UserKBPermission) echo.Mi
 					Message: "Unauthorized",
 				})
 			}
-
-			kbId, _ := GetKbID(c)
 
 			if authInfo.IsToken {
 

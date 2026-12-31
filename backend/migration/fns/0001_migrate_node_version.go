@@ -7,9 +7,11 @@ import (
 	"github.com/samber/lo"
 	"gorm.io/gorm"
 
+	"github.com/chaitin/panda-wiki/config"
 	"github.com/chaitin/panda-wiki/domain"
 	"github.com/chaitin/panda-wiki/log"
 	"github.com/chaitin/panda-wiki/repo/mq"
+	"github.com/chaitin/panda-wiki/repo/pg"
 	"github.com/chaitin/panda-wiki/usecase"
 )
 
@@ -32,6 +34,24 @@ func NewMigrationNodeVersion(logger *log.Logger, nodeUsecase *usecase.NodeUsecas
 }
 
 func (m *MigrationNodeVersion) Execute(tx *gorm.DB) error {
+	if config.IsManualMode() {
+		// Keep the initial snapshots and the migration marker atomic.
+		var kbIDs []string
+		if err := tx.Model(&domain.KnowledgeBase{}).Order("id").Pluck("id", &kbIDs).Error; err != nil {
+			return fmt.Errorf("list legacy knowledge bases: %w", err)
+		}
+		for _, kbID := range kbIDs {
+			var nodeIDs []string
+			if err := tx.Model(&domain.Node{}).Where("kb_id = ?", kbID).Pluck("id", &nodeIDs).Error; err != nil {
+				return fmt.Errorf("list legacy nodes for %s: %w", kbID, err)
+			}
+			release := &domain.KBRelease{KBID: kbID, Message: "release all old nodes", Tag: "init"}
+			if err := pg.PublishManualReleaseTx(tx, release, nodeIDs); err != nil {
+				return fmt.Errorf("publish legacy nodes for %s: %w", kbID, err)
+			}
+		}
+		return nil
+	}
 	ctx := context.Background()
 	// 1. create kb release for all kb
 	kbList, err := m.kbUsecase.GetKnowledgeBaseList(ctx)

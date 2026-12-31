@@ -10,6 +10,13 @@ export async function solveCaptcha(apiEndpoint: string): Promise<string> {
     return '';
   }
   try {
+    window.CAP_CUSTOM_WASM_URL = new URL(
+      apiEndpoint.replace(
+        /\/share\/v1\/captcha\/$/,
+        '/cap@0.0.6/cap_wasm.min.js',
+      ),
+      location.origin,
+    ).href;
     const Cap = (await import(`@cap.js/widget`)).default;
     const cap = new Cap({ apiEndpoint });
     const solution = await cap.solve();

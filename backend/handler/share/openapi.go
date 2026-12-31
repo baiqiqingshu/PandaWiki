@@ -44,7 +44,9 @@ func NewOpenapiV1Handler(
 	OpenapiGroup.Any("/github/callback", h.GitHubCallback)
 
 	// lark机器人
-	OpenapiGroup.POST("/lark/bot/:kb_id", h.LarkBot)
+	if !h.ManualMode() {
+		OpenapiGroup.POST("/lark/bot/:kb_id", h.LarkBot)
+	}
 
 	return h
 }

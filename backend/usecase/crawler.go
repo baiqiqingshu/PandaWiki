@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/chaitin/panda-wiki/api/crawler/v1"
+	"github.com/chaitin/panda-wiki/config"
 	"github.com/chaitin/panda-wiki/consts"
 	"github.com/chaitin/panda-wiki/log"
 	"github.com/chaitin/panda-wiki/mq"
@@ -26,6 +27,9 @@ type CrawlerUsecase struct {
 }
 
 func NewCrawlerUsecase(logger *log.Logger, mqConsumer mq.MQConsumer, cache *cache.Cache) (*CrawlerUsecase, error) {
+	if config.IsManualMode() {
+		return &CrawlerUsecase{logger: logger, cache: cache}, nil
+	}
 	anydocClient, err := anydoc.NewClient(logger, mqConsumer)
 	if err != nil {
 		return nil, err

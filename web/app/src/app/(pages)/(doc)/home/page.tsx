@@ -27,7 +27,7 @@ const HomePage = () => {
         });
         setShowSearch(!hasVisibleBox);
       } else {
-        setShowSearch(window.scrollY >= window.innerHeight);
+        setShowSearch(true);
       }
     };
 

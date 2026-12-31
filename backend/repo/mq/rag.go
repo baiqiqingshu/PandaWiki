@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/chaitin/panda-wiki/config"
 	"github.com/chaitin/panda-wiki/domain"
 	"github.com/chaitin/panda-wiki/mq"
 )
@@ -17,6 +18,9 @@ func NewRAGRepository(producer mq.MQProducer) *RAGRepository {
 }
 
 func (r *RAGRepository) AsyncUpdateNodeReleaseVector(ctx context.Context, request []*domain.NodeReleaseVectorRequest) error {
+	if config.IsManualMode() {
+		return nil
+	}
 	for _, req := range request {
 		requestBytes, err := json.Marshal(req)
 		if err != nil {

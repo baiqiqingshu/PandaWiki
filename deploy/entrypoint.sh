@@ -1,12 +1,22 @@
 #!/bin/sh
 set -e
 
-echo "=== PandaWiki All-in-One 启动 ==="
+case "${1:-}" in
+    migrate|/app/panda-wiki-migrate)
+        shift
+        exec /app/panda-wiki-migrate "$@"
+        ;;
+    "") ;;
+    *) echo "未知命令: $1" >&2; exit 2 ;;
+esac
+
+# 服务只能以运行账号检查版本，不能隐式执行迁移或初始化。
+unset ADMIN_PASSWORD MIGRATION_PG_DSN
+/app/panda-wiki-migrate --check
 
 # 生成自签名 SSL 证书（如果不存在）
 if [ ! -f /etc/nginx/ssl/panda-wiki.crt ]; then
     echo "生成自签名 SSL 证书..."
-    apk add --no-cache openssl 2>/dev/null || true
     openssl req -x509 -nodes -days 3650 \
         -newkey rsa:2048 \
         -keyout /etc/nginx/ssl/panda-wiki.key \
@@ -14,11 +24,6 @@ if [ ! -f /etc/nginx/ssl/panda-wiki.crt ]; then
         -subj "/CN=panda-wiki/O=PandaWiki" 2>/dev/null
     echo "SSL 证书已生成"
 fi
-
-# 运行数据库迁移
-echo "运行数据库迁移..."
-/app/panda-wiki-migrate
-echo "数据库迁移完成"
 
 # ---- 生成 Wiki 前台站点 Nginx 配置 (支持多端口) ----
 # WIKI_SITE_PORTS: 逗号分隔的端口列表，例如 "8005,8006,8007"

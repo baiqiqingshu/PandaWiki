@@ -6,11 +6,6 @@ import {
   getApiV1NodePermission,
   patchApiV1NodePermissionEdit,
 } from '@/request/NodePermission';
-import {
-  createNodeSummaryStream,
-  subscribeNodeSummaryStream,
-  type StreamSummaryEvent,
-} from '@/request/nodeStream';
 import { getApiProV1AuthGroupList } from '@/request/pro/AuthGroup';
 import { GithubComChaitinPandaWikiProApiAuthV1AuthGroupListItem } from '@/request/pro/types';
 import {
@@ -25,7 +20,6 @@ import { Icon, Modal, message } from '@ctzhian/ui';
 import {
   Autocomplete,
   Box,
-  Button,
   FormControlLabel,
   Radio,
   RadioGroup,
@@ -34,12 +28,10 @@ import {
   styled,
 } from '@mui/material';
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { BUSINESS_VERSION_PERMISSION } from '@/constant/version';
 import { VersionCanUse } from '@/components/VersionMask';
-import { IconShuaxin } from '@panda-wiki/icons';
-import SSEClient from '@/utils/fetch';
 
 interface DocPropertiesModalProps {
   open: boolean;
@@ -83,8 +75,6 @@ const DocPropertiesModal = ({
 }: DocPropertiesModalProps) => {
   const { kb_id, nav_id, license } = useAppSelector(state => state.config);
   const [loading, setLoading] = useState(false);
-  const [summaryLoading, setSummaryLoading] = useState(false);
-  const sseClientRef = useRef<SSEClient<StreamSummaryEvent> | null>(null);
   const [userGroups, setUserGroups] = useState<
     GithubComChaitinPandaWikiProApiAuthV1AuthGroupListItem[]
   >([]);
@@ -98,12 +88,9 @@ const DocPropertiesModal = ({
   } = useForm({
     defaultValues: {
       name: '',
-      answerable: null as ConstsNodeAccessPerm | null,
       visitable: null as ConstsNodeAccessPerm | null,
       visible: null as ConstsNodeAccessPerm | null,
       summary: '',
-      answerable_groups:
-        [] as GithubComChaitinPandaWikiProApiAuthV1AuthGroupListItem[],
       visitable_groups:
         [] as GithubComChaitinPandaWikiProApiAuthV1AuthGroupListItem[],
       visible_groups:
@@ -111,42 +98,8 @@ const DocPropertiesModal = ({
     },
   });
 
-  const watchAnswerable = watch('answerable');
   const watchVisitable = watch('visitable');
   const watchVisible = watch('visible');
-
-  const onGenerateSummary = () => {
-    setSummaryLoading(true);
-    let nextSummary = '';
-    sseClientRef.current?.unsubscribe();
-    sseClientRef.current = createNodeSummaryStream({
-      onComplete: () => setSummaryLoading(false),
-      onError: error => {
-        setSummaryLoading(false);
-        message.error(error.message || '生成摘要失败');
-      },
-    });
-    setValue('summary', '');
-    subscribeNodeSummaryStream(
-      sseClientRef.current,
-      {
-        ids: [data[0].id!],
-        kb_id: kb_id!,
-      },
-      event => {
-        if (event.type === 'data') {
-          nextSummary += event.content || '';
-          setValue('summary', nextSummary);
-          return;
-        }
-        if (event.type === 'error') {
-          setSummaryLoading(false);
-          message.error(event.content || event.error || '生成摘要失败');
-          sseClientRef.current?.unsubscribe();
-        }
-      },
-    );
-  };
 
   const onSubmit = handleSubmit(values => {
     Promise.all([
@@ -156,13 +109,9 @@ const DocPropertiesModal = ({
           .filter(item => item.type === DomainNodeType.NodeTypeDocument)
           .map(item => item.id!),
         permissions: {
-          answerable: values.answerable as ConstsNodeAccessPerm,
           visitable: values.visitable as ConstsNodeAccessPerm,
           visible: values.visible as ConstsNodeAccessPerm,
         },
-        answerable_groups: isBusiness
-          ? values.answerable_groups.map(item => item.id!)
-          : undefined,
         visitable_groups: isBusiness
           ? values.visitable_groups.map(item => item.id!)
           : undefined,
@@ -212,17 +161,9 @@ const DocPropertiesModal = ({
       }).then(res => {
         const permissions = res.permissions!;
         if (permissions) {
-          setValue('answerable', permissions.answerable!);
           setValue('visitable', permissions.visitable!);
           setValue('visible', permissions.visible!);
         }
-        setValue(
-          'answerable_groups',
-          (res.answerable_groups || []).map((item: any) => ({
-            id: item.auth_group_id,
-            path: item.path || item.name,
-          })),
-        );
         setValue(
           'visitable_groups',
           (res.visitable_groups || []).map((item: any) => ({
@@ -247,18 +188,11 @@ const DocPropertiesModal = ({
     }
   }, [open]);
 
-  useEffect(() => {
-    return () => {
-      sseClientRef.current?.unsubscribe();
-    };
-  }, []);
-
   return (
     <Modal
       title={isBatch ? '批量设置权限' : '文档属性'}
       open={open}
       onCancel={() => {
-        sseClientRef.current?.unsubscribe();
         onCancel();
       }}
       width={700}
@@ -339,56 +273,6 @@ const DocPropertiesModal = ({
             </FormItem>
           </>
         )}
-        <FormItem label='可被问答' sx={{ mt: isBatch ? 2 : 0 }}>
-          <Controller
-            name='answerable'
-            control={control}
-            render={({ field }) => (
-              <RadioGroup row {...field} sx={{ gap: 2 }}>
-                {PER_OPTIONS.map(option => (
-                  <FormControlLabel
-                    key={option.value}
-                    value={option.value}
-                    control={<Radio size='small' />}
-                    label={option.label}
-                    disabled={
-                      !isBusiness &&
-                      option.value ===
-                        ConstsNodeAccessPerm.NodeAccessPermPartial
-                    }
-                  />
-                ))}
-              </RadioGroup>
-            )}
-          />
-        </FormItem>
-        {watchAnswerable === ConstsNodeAccessPerm.NodeAccessPermPartial && (
-          <FormItem label=' '>
-            <Controller
-              name='answerable_groups'
-              control={control}
-              render={({ field }) => (
-                <Autocomplete
-                  {...field}
-                  fullWidth
-                  multiple
-                  options={userGroups}
-                  getOptionLabel={option => option.path!}
-                  onChange={(_, value) => {
-                    field.onChange(value);
-                  }}
-                  isOptionEqualToValue={(option, value) =>
-                    option.id === value.id
-                  }
-                  renderInput={params => (
-                    <TextField {...params} placeholder='可被问答的用户组' />
-                  )}
-                />
-              )}
-            />
-          </FormItem>
-        )}
-
         <FormItem label='可被访问'>
           <Controller
             name='visitable'
@@ -504,23 +388,6 @@ const DocPropertiesModal = ({
                     multiline
                     minRows={4}
                   />
-                  <Button
-                    sx={{ minWidth: 'auto', mt: 1 }}
-                    onClick={onGenerateSummary}
-                    disabled={loading || summaryLoading}
-                    startIcon={
-                      <IconShuaxin
-                        sx={{
-                          fontSize: '16px !important',
-                          ...(summaryLoading
-                            ? { animation: 'loadingRotate 1s linear infinite' }
-                            : {}),
-                        }}
-                      />
-                    }
-                  >
-                    AI 生成
-                  </Button>
                 </Stack>
               )}
             />

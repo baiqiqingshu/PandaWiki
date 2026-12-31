@@ -1,11 +1,7 @@
 import { postApiV1UserLogin } from '@/request/User';
-import Bgi from '@/assets/images/login-bgi.png';
-import Logo from '@/assets/images/logo.png';
-import Avatar from '@/components/Avatar';
 import Card from '@/components/Card';
-import { useURLSearchParams } from '@/hooks';
 import { Box, Button, IconButton, Stack, TextField } from '@mui/material';
-import { Icon, message } from '@ctzhian/ui';
+import { message } from '@ctzhian/ui';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -18,8 +14,6 @@ import {
 
 const Login = () => {
   const navigate = useNavigate();
-  const [searchParams] = useURLSearchParams();
-  const redirect = searchParams.get('redirect') || '/';
   const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
   const [see, setSee] = useState(false);
@@ -29,7 +23,7 @@ const Login = () => {
     postApiV1UserLogin({ account, password })
       .then(res => {
         localStorage.setItem('panda_wiki_token', res.token!);
-        navigate(redirect);
+        navigate('/', { replace: true });
         message.success('登录成功');
       })
       .finally(() => {
@@ -42,10 +36,6 @@ const Login = () => {
       sx={{
         width: '100vw',
         height: '100vh',
-        backgroundImage: `url(${Bgi})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-        backgroundRepeat: 'no-repeat',
       }}
     >
       <Stack
@@ -72,7 +62,6 @@ const Login = () => {
           }}
         >
           <Stack alignItems={'center'}>
-            <Avatar src={Logo} sx={{ width: 64, height: 64, mb: 1 }} />
             <Stack
               direction={'row'}
               alignItems={'center'}
@@ -84,7 +73,7 @@ const Login = () => {
                 mb: 4,
               }}
             >
-              PandaWiki
+              内网手册
             </Stack>
             <TextField
               value={account}

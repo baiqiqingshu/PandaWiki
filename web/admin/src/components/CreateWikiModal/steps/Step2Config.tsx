@@ -18,6 +18,7 @@ import { setKbId, setKbList, setKbDetail } from '@/store/slices/config';
 import { SettingCardItem, FormItem } from '@/pages/setting/component/Common';
 import { Controller, useForm } from 'react-hook-form';
 import FileText from '@/components/UploadFile/FileText';
+import { hostRules } from '@/components/KB/hostRules';
 import { message } from '@ctzhian/ui';
 import { useAppDispatch } from '@/store';
 
@@ -25,7 +26,7 @@ const VALIDATION_RULES = {
   name: {
     required: {
       value: true,
-      message: 'Wiki 站名称不能为空',
+      message: '手册站点名称不能为空',
     },
   },
   port: {
@@ -42,13 +43,7 @@ const VALIDATION_RULES = {
       message: '端口号不能大于65535',
     },
   },
-  domain: {
-    pattern: {
-      value:
-        /^(localhost|((([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+[a-zA-Z]{2,})|(\d{1,3}(?:\.\d{1,3}){3})|(\[[0-9a-fA-F:]+\]))$/,
-      message: '请输入有效的域名、IP 或 localhost',
-    },
-  },
+  domain: hostRules,
   http: {
     validate: (
       value: boolean,
@@ -136,7 +131,7 @@ const Step2Config: React.FC<Step2ConfigProps> = ({ ref }) => {
         return Promise.reject(new Error('HTTP 和 HTTPS 至少需要启用一种服务'));
       }
       const formData: DomainCreateKnowledgeBaseReq = { name: value.name };
-      if (value.domain) formData.hosts = [value.domain];
+      formData.hosts = [value.domain.toLowerCase()];
       if (value.http) formData.ports = [+value.port];
       if (value.https) {
         formData.ssl_ports = [+value.ssl_port];
@@ -162,7 +157,7 @@ const Step2Config: React.FC<Step2ConfigProps> = ({ ref }) => {
 
   return (
     <>
-      <SettingCardItem title='WIKI 站'>
+      <SettingCardItem title='手册站点'>
         {/* Knowledge Base Name Section */}
         <FormItem
           label='名称'
@@ -203,7 +198,7 @@ const Step2Config: React.FC<Step2ConfigProps> = ({ ref }) => {
               <TextField
                 {...field}
                 fullWidth
-                placeholder='请输入'
+                placeholder='请输入阅读站点域名或 IP'
                 error={!!errors.domain}
                 helperText={errors.domain?.message}
               />

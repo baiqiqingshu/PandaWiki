@@ -1,7 +1,7 @@
 import { uploadFile } from '@/api';
 import Emoji from '@/components/Emoji';
 import { BUSINESS_VERSION_PERMISSION } from '@/constant/version';
-import { postApiV1CreationTabComplete, putApiV1NodeDetail } from '@/request';
+import { putApiV1NodeDetail } from '@/request';
 import { V1NodeDetailResp } from '@/request/types';
 import { useAppSelector } from '@/store';
 import { completeIncompleteLinks } from '@/utils';
@@ -14,12 +14,7 @@ import {
 } from '@ctzhian/tiptap';
 import { message } from '@ctzhian/ui';
 import { Box, Stack, TextField, Tooltip } from '@mui/material';
-import {
-  IconAShijian2,
-  IconDJzhinengzhaiyao,
-  IconTianjiawendang,
-  IconZiti,
-} from '@panda-wiki/icons';
+import { IconAShijian2, IconTianjiawendang, IconZiti } from '@panda-wiki/icons';
 import IconPageview1 from '@panda-wiki/icons/IconPageview1';
 import dayjs from 'dayjs';
 import { debounce } from 'lodash-es';
@@ -31,11 +26,9 @@ import {
   useParams,
 } from 'react-router-dom';
 import { WrapContext } from '..';
-import AIGenerate from './AIGenerate';
 import DocReferenceModal from './DocReferenceModal';
 import FullTextEditor from './FullTextEditor';
 import Header from './Header';
-import Summary from './Summary';
 import Toc from './Toc';
 import Toolbar from './Toolbar';
 
@@ -69,7 +62,7 @@ const getNodeIdFromDocRefHref = (href: string) => {
 const Wrap = ({ detail: defaultDetail }: WrapProps) => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const { license } = useAppSelector(state => state.config);
+  const { license, kb_id } = useAppSelector(state => state.config);
 
   const state = useLocation().state as { node?: V1NodeDetailResp };
   const {
@@ -84,10 +77,6 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
 
   const storageTocOpen = localStorage.getItem('toc-open');
 
-  const postApiV1CreationTabCompleteController = useRef<AbortController | null>(
-    null,
-  );
-
   const markdownEditorRef = useRef<MarkdownEditorRef>(null);
 
   const isMarkdown = useMemo(() => {
@@ -101,10 +90,7 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
   const [characterCount, setCharacterCount] = useState(0);
   const [headings, setHeadings] = useState<TocList>([]);
   const [fixedToc, setFixedToc] = useState(!!storageTocOpen);
-  const [selectionText, setSelectionText] = useState('');
-  const [aiGenerateOpen, setAiGenerateOpen] = useState(false);
   const [docReferenceOpen, setDocReferenceOpen] = useState(false);
-  const [showSummary, setShowSummary] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const initialStateRef = useRef({
     content: defaultDetail.content || '',
@@ -163,6 +149,7 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
   ) => {
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('kb_id', defaultDetail.kb_id || kb_id);
     const { key } = await uploadFile(formData, {
       onUploadProgress: ({ progress }) => {
         onProgress?.({ progress: progress / 100 });
@@ -187,40 +174,13 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
     checkIfEdited();
   };
 
-  const handleAiWritingGetSuggestion = async ({
-    prefix,
-    suffix,
-  }: {
-    prefix: string;
-    suffix: string;
-  }): Promise<string> => {
-    if (postApiV1CreationTabCompleteController.current) {
-      postApiV1CreationTabCompleteController.current.abort();
-    }
-    postApiV1CreationTabCompleteController.current = new AbortController();
-    const signal = postApiV1CreationTabCompleteController.current.signal;
-
-    const suggestion = await postApiV1CreationTabComplete(
-      {
-        prefix: prefix.length > 300 ? prefix.slice(-300) : prefix,
-        suffix: suffix.slice(0, 300),
-      },
-      {
-        signal,
-      },
-    );
-    return new Promise(resolve => {
-      resolve(suggestion || '');
-    });
-  };
-
   const editorRef = useTiptap({
     editable: !isMarkdown,
     contentType: isMarkdown ? 'markdown' : 'html',
     immediatelyRender: true,
     content: defaultDetail.content,
     baseUrl: window.__BASENAME__ || '',
-    exclude: ['invisibleCharacters', 'youtube', 'mention'],
+    exclude: ['invisibleCharacters', 'youtube', 'mention', 'aiWriting'],
     onCreate: ({ editor: tiptapEditor }) => {
       const characterCount = (
         tiptapEditor.storage as any
@@ -231,7 +191,6 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
     onUpload: handleUpload,
     onUpdate: handleUpdate,
     onTocUpdate: handleTocUpdate,
-    onAiWritingGetSuggestion: handleAiWritingGetSuggestion,
   });
 
   const exportFile = (value: string, type: string) => {
@@ -300,19 +259,6 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
     nodeDetail?.content,
     isMarkdown,
   ]);
-
-  const handleAiGenerate = useCallback(() => {
-    if (editorRef.editor) {
-      const { from, to } = editorRef.editor.state.selection;
-      const text = editorRef.editor.state.doc.textBetween(from, to, '\n');
-      if (!text) {
-        message.error('请先选择文本');
-        return;
-      }
-      setSelectionText(text);
-      setAiGenerateOpen(true);
-    }
-  }, [editorRef.editor]);
 
   const changeCatalogItem = useCallback(() => {
     if (editorRef && editorRef.editor) {
@@ -502,81 +448,36 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
             bgcolor: 'background.paper2',
             p: 2,
             position: 'relative',
-            '.ai-generate-summary-left-icon': {
-              opacity: '0',
-              transition: 'opacity 0.3s ease-in-out',
-            },
-            ':hover': {
-              '.ai-generate-summary-left-icon': {
-                opacity: '1',
-              },
-            },
             '.MuiInputBase-root': {
               p: 0,
             },
           }}
         >
-          <Stack
-            className='ai-generate-summary-left-icon'
-            direction={'row'}
-            alignItems={'center'}
-            gap={0.5}
-            onClick={() => setShowSummary(true)}
-            sx={{
-              position: 'absolute',
-              top: -18,
-              left: 0,
-              zIndex: 1,
-              lineHeight: '18px',
-              cursor: 'pointer',
-              fontSize: 12,
-              color: 'text.tertiary',
-              ':hover': {
-                color: 'text.primary',
-              },
-            }}
-          >
-            <IconDJzhinengzhaiyao sx={{ fontSize: 12 }} />
-            文档摘要
-          </Stack>
-          {nodeDetail?.meta?.summary ? (
-            <TextField
-              value={summary}
-              multiline
-              fullWidth
-              placeholder='暂无摘要，可在此处输入摘要'
-              slotProps={{
-                input: {
-                  sx: {
-                    bgcolor: 'background.paper2',
-                    fontSize: 14,
-                    lineHeight: '28px',
-                    letterSpacing: '1px',
-                    fontWeight: 'normal',
-                    color: 'text.secondary',
-                    '& fieldset': {
-                      border: 'none !important',
-                    },
+          <TextField
+            value={summary}
+            multiline
+            fullWidth
+            placeholder='暂无摘要，可在此处输入摘要'
+            slotProps={{
+              input: {
+                sx: {
+                  bgcolor: 'background.paper2',
+                  fontSize: 14,
+                  lineHeight: '28px',
+                  letterSpacing: '1px',
+                  fontWeight: 'normal',
+                  color: 'text.secondary',
+                  '& fieldset': {
+                    border: 'none !important',
                   },
                 },
-              }}
-              onChange={e => {
-                setSummary(e.target.value);
-                debouncedUpdateSummary(e.target.value);
-              }}
-            />
-          ) : (
-            <Box sx={{ fontSize: 12, color: 'text.tertiary' }}>
-              暂无摘要，点击
-              <Box
-                component='span'
-                sx={{ color: 'primary.main', cursor: 'pointer' }}
-                onClick={() => setShowSummary(true)}
-              >
-                生成摘要
-              </Box>
-            </Box>
-          )}
+              },
+            }}
+            onChange={e => {
+              setSummary(e.target.value);
+              debouncedUpdateSummary(e.target.value);
+            }}
+          />
         </Box>
       </>
     );
@@ -820,7 +721,6 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
         {!isMarkdown && (
           <Toolbar
             editorRef={editorRef}
-            handleAiGenerate={handleAiGenerate}
             handleDocReference={() => setDocReferenceOpen(true)}
           />
         )}
@@ -879,24 +779,12 @@ const Wrap = ({ detail: defaultDetail }: WrapProps) => {
         fixed={fixedToc}
         isMarkdown={isMarkdown}
         setFixed={setFixedToc}
-        setShowSummary={setShowSummary}
         scrollToHeading={
           isMarkdown
             ? headingText =>
                 markdownEditorRef.current?.scrollToHeading(headingText)
             : undefined
         }
-      />
-      <AIGenerate
-        open={aiGenerateOpen}
-        selectText={selectionText}
-        onClose={() => setAiGenerateOpen(false)}
-        editorRef={editorRef}
-      />
-      <Summary
-        open={showSummary}
-        updateDetail={updateDetail}
-        onClose={() => setShowSummary(false)}
       />
       <DocReferenceModal
         open={docReferenceOpen}

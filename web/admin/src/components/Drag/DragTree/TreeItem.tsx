@@ -4,7 +4,6 @@ import {
   TreeItemComponentProps,
   TreeItemWrapper,
 } from '@/components/TreeDragSortable';
-import RAG_SOURCES from '@/constant/rag';
 import { treeSx } from '@/constant/styles';
 import { postApiV1Node, putApiV1NodeDetail } from '@/request/Node';
 import { ConstsNodeAccessPerm } from '@/request/types';
@@ -50,21 +49,6 @@ const StyledTag = styled('div')<{ color: keyof Theme['palette'] }>(
     bgcolor: alpha((theme.palette[color] as PaletteColor).main, 0.1),
   }),
 );
-
-const ANSWERABLE_PERMISSIONS_MAP = {
-  [ConstsNodeAccessPerm.NodeAccessPermClosed]: {
-    label: '不可被问答',
-    color: 'warning',
-  },
-  [ConstsNodeAccessPerm.NodeAccessPermPartial]: {
-    label: '部分可被问答',
-    color: 'warning',
-  },
-  [ConstsNodeAccessPerm.NodeAccessPermOpen]: {
-    label: '可被问答',
-    color: 'success',
-  },
-} as const;
 
 const VISITABLE_PERMISSIONS_MAP = {
   [ConstsNodeAccessPerm.NodeAccessPermClosed]: {
@@ -564,41 +548,8 @@ const TreeItem = React.forwardRef<
                       {item.status === 1 && (
                         <StyledTag color='error'>更新未发布</StyledTag>
                       )}
-                      {item.type === 2 &&
-                        item.rag_status &&
-                        item.status !== 0 && (
-                          <Tooltip title={item.rag_message}>
-                            <StyledTag
-                              color={
-                                RAG_SOURCES[item.rag_status]?.color ||
-                                ('warning' as any)
-                              }
-                            >
-                              {RAG_SOURCES[item.rag_status]?.name || '处理失败'}
-                            </StyledTag>
-                          </Tooltip>
-                        )}
-
                       {item.type === 2 && (
                         <>
-                          {permissions?.answerable &&
-                            ANSWERABLE_PERMISSIONS_MAP[
-                              permissions.answerable
-                            ] && (
-                              <StyledTag
-                                color={
-                                  ANSWERABLE_PERMISSIONS_MAP[
-                                    permissions.answerable
-                                  ].color
-                                }
-                              >
-                                {
-                                  ANSWERABLE_PERMISSIONS_MAP[
-                                    permissions.answerable
-                                  ].label
-                                }
-                              </StyledTag>
-                            )}
                           {permissions?.visitable &&
                             VISITABLE_PERMISSIONS_MAP[
                               permissions.visitable

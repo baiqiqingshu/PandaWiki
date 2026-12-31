@@ -33,6 +33,9 @@ func NewShareCommentHandler(
 		app:         app,
 	}
 
+	if h.ManualMode() {
+		return h
+	}
 	share := e.Group("share/v1/comment",
 		func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c echo.Context) error {

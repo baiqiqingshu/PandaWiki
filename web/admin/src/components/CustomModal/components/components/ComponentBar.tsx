@@ -95,7 +95,10 @@ const ComponentBar = ({
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const popoverOpen = Boolean(anchorEl);
   const options = useMemo(
-    () => Object.values(COMPONENTS_MAP).filter(item => !item.fixed),
+    () =>
+      Object.values(COMPONENTS_MAP).filter(
+        item => !item.fixed && item.name !== 'comment',
+      ),
     [],
   );
   const sensors = useSensors(

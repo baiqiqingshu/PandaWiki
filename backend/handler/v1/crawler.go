@@ -35,6 +35,9 @@ func NewCrawlerHandler(echo *echo.Echo,
 		usecase:     usecase,
 		fileUsecase: fileUsecase,
 	}
+	if h.ManualMode() {
+		return h
+	}
 	group := echo.Group("/api/v1/crawler", auth.Authorize)
 	group.POST("/parse", h.CrawlerParse)
 	group.POST("/export", h.CrawlerExport)

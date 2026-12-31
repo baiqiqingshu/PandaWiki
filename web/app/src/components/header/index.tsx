@@ -1,6 +1,5 @@
 'use client';
 
-import Logo from '@/assets/images/logo.png';
 import { useBasePath } from '@/hooks';
 import { useStore } from '@/provider';
 import { postShareProV1AuthLogout } from '@/request/pro/ShareAuth';
@@ -79,25 +78,14 @@ const Header = ({ isDocPage = false, isWelcomePage = false }: HeaderProps) => {
     return kbDetail?.settings?.theme_and_style?.doc_width || 'full';
   }, [kbDetail, isWelcomePage]);
 
-  const handleSearch = (value?: string, type: 'chat' | 'search' = 'chat') => {
-    if (value?.trim()) {
-      if (type === 'chat') {
-        sessionStorage.setItem('chat_search_query', value.trim());
-        setQaModalOpen?.(true);
-      } else {
-        sessionStorage.setItem('chat_search_query', value.trim());
-      }
-    }
-  };
-
   return (
     <CustomHeader
       isDocPage={isDocPage}
       mobile={mobile}
       docWidth={docWidth}
       catalogWidth={catalogWidth}
-      logo={getImagePath(kbDetail?.settings?.icon || Logo.src, basePath)}
-      title={kbDetail?.settings?.title}
+      logo={getImagePath(kbDetail?.settings?.icon || '/favicon.png', basePath)}
+      title={kbDetail?.settings?.title || '内网手册'}
       placeholder={
         kbDetail?.settings?.web_app_custom_style?.header_search_placeholder
       }
@@ -110,7 +98,6 @@ const Header = ({ isDocPage = false, isWelcomePage = false }: HeaderProps) => {
           icon: getImagePath(item.icon, basePath),
         })) || []
       }
-      onSearch={handleSearch}
       onQaClick={() => setQaModalOpen?.(true)}
     >
       <Stack sx={{ ml: 2 }} direction='row' alignItems='center' gap={1}>
@@ -135,24 +122,14 @@ export const WelcomeHeader = ({
     setQaModalOpen,
     authInfo,
   } = useStore();
-  const handleSearch = (value?: string, type: 'chat' | 'search' = 'chat') => {
-    if (value?.trim()) {
-      if (type === 'chat') {
-        sessionStorage.setItem('chat_search_query', value.trim());
-        setQaModalOpen?.(true);
-      } else {
-        sessionStorage.setItem('chat_search_query', value.trim());
-      }
-    }
-  };
   return (
     <WelcomeHeaderComponent
       isDocPage={false}
       mobile={mobile}
       docWidth='full'
       catalogWidth={catalogWidth}
-      logo={getImagePath(kbDetail?.settings?.icon || Logo.src, basePath)}
-      title={kbDetail?.settings?.title}
+      logo={getImagePath(kbDetail?.settings?.icon || '/favicon.png', basePath)}
+      title={kbDetail?.settings?.title || '内网手册'}
       placeholder={
         kbDetail?.settings?.web_app_custom_style?.header_search_placeholder
       }
@@ -165,7 +142,6 @@ export const WelcomeHeader = ({
           icon: getImagePath(item.icon, basePath),
         })) || []
       }
-      onSearch={handleSearch}
       onQaClick={() => setQaModalOpen?.(true)}
     >
       {!!authInfo && (

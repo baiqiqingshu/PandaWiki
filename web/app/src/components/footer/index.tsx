@@ -10,7 +10,7 @@ import {
 } from '@panda-wiki/ui';
 
 export const FooterProvider = ({
-  showBrand = true,
+  showBrand = false,
   isDocPage = false,
   isWelcomePage = false,
 }: {
@@ -33,7 +33,6 @@ export const FooterProvider = ({
       catalogWidth={catalogWidth}
       showBrand={showBrand}
       isDocPage={isDocPage}
-      logo='https://release.baizhi.cloud/panda-wiki/icon.png'
       docWidth={docWidth}
       footerSetting={
         footerSetting
@@ -57,7 +56,7 @@ export const FooterProvider = ({
 };
 
 export const WelcomeFooter = ({
-  showBrand = true,
+  showBrand = false,
 }: {
   showBrand?: boolean;
 }) => {
@@ -71,7 +70,6 @@ export const WelcomeFooter = ({
       catalogWidth={catalogWidth}
       showBrand={showBrand}
       isDocPage={false}
-      logo='https://release.baizhi.cloud/panda-wiki/icon.png'
       docWidth='full'
       footerSetting={
         footerSetting

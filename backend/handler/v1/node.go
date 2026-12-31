@@ -46,8 +46,11 @@ func NewNodeHandler(
 	group.POST("", h.CreateNode)
 	group.GET("/detail", h.GetNodeDetail)
 	group.PUT("/detail", h.UpdateNodeDetail)
-	group.POST("/summary", h.SummaryNode)
-	group.POST("/summary/stream", h.SummaryNodeStream)
+	if !h.ManualMode() {
+		group.POST("/summary", h.SummaryNode)
+		group.POST("/summary/stream", h.SummaryNodeStream)
+		group.POST("/restudy", h.NodeRestudy)
+	}
 
 	group.POST("/action", h.NodeAction)
 	group.POST("/move", h.MoveNode)
@@ -55,7 +58,6 @@ func NewNodeHandler(
 	group.POST("/batch_move", h.BatchMoveNode)
 
 	group.GET("/recommend_nodes", h.RecommendNodes)
-	group.POST("/restudy", h.NodeRestudy)
 
 	// node permission
 	group.GET("/permission", h.NodePermission)

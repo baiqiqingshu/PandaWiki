@@ -1,4 +1,5 @@
 import { uploadFile } from '@/api';
+import { useAppSelector } from '@/store';
 import { Box, IconButton, LinearProgress, Stack } from '@mui/material';
 import { message } from '@ctzhian/ui';
 import { useEffect, useRef, useState } from 'react';
@@ -31,6 +32,7 @@ const UploadFile = ({
   disabled = false,
   label = '点击上传',
 }: UploadFileProps) => {
+  const { kb_id } = useAppSelector(state => state.config);
   const [preview, setPreview] = useState<string>(value);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -93,6 +95,7 @@ const UploadFile = ({
       try {
         const formData = new FormData();
         formData.append('file', file);
+        formData.append('kb_id', kb_id);
         const res = await uploadFile(formData, {
           onUploadProgress: event => {
             setUploadProgress(event.progress);

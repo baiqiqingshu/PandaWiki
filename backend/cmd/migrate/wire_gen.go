@@ -56,7 +56,7 @@ func createApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	cacheCache, err := cache.NewCache(configConfig)
+	cacheCache, err := cache.NewCache(configConfig, db)
 	if err != nil {
 		return nil, err
 	}

@@ -1,17 +1,6 @@
-import Feedback from '@/views/feedback';
-import { Box } from '@mui/material';
+import { redirect } from 'next/navigation';
+import { getServerBasePath } from '@/utils/getServerHeader';
 
-const FeedbackPage = () => {
-  return (
-    <Box
-      sx={{
-        width: '100vw',
-        height: '100vh',
-      }}
-    >
-      <Feedback />
-    </Box>
-  );
-};
-
-export default FeedbackPage;
+export default async function LegacyFeedback() {
+  redirect(`${await getServerBasePath()}/node`);
+}

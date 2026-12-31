@@ -2,7 +2,7 @@ import { getBasePath } from '@/utils/getBasePath';
 
 const handleHeaderProps = (setting: any) => {
   return {
-    title: setting.title,
+    title: setting.title || '内网手册',
     logo: getBasePath(setting.icon || ''),
     btns: setting.btns?.map((btn: any) => ({
       ...btn,
@@ -21,7 +21,7 @@ const handleFooterProps = (setting: any) => {
       ...(setting.footer_settings || {}),
       brand_logo: getBasePath(setting.footer_settings?.brand_logo || ''),
     },
-    logo: 'https://release.baizhi.cloud/panda-wiki/icon.png',
+    logo: getBasePath(setting.icon || ''),
     showBrand: setting.web_app_custom_style?.show_brand_info || false,
     customStyle: {
       ...(setting.web_app_custom_style || {}),

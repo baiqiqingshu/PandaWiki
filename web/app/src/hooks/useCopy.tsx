@@ -40,7 +40,14 @@ export function useCopy(options: UseCopyOptions = {}): UseCopyReturn {
   useEffect(() => {
     if (!target) return;
 
+    // HTTP 下复制定位链接使用临时 textarea，不复制正文或追加来源。
+    const isPositionLink = (e: Event) =>
+      e.target instanceof HTMLTextAreaElement &&
+      e.target.dataset.positionLink === 'true' &&
+      e.target.value.startsWith(`${location.origin}${location.pathname}?hit=`);
+
     const onBeforeCopy = (e: Event) => {
+      if (isPositionLink(e)) return;
       if (mode === 'disable') {
         e.preventDefault();
       }
@@ -53,6 +60,7 @@ export function useCopy(options: UseCopyOptions = {}): UseCopyReturn {
     };
 
     const onCopy = (e: ClipboardEvent) => {
+      if (isPositionLink(e)) return;
       if (mode === 'disable') {
         e.preventDefault();
         return;

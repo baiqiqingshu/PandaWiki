@@ -1,9 +1,7 @@
-version: "3.8"
-
 services:
   # ========== PandaWiki 主服务 (单镜像) ==========
   panda-wiki:
-    image: ghcr.io/baiqiqingshu/panda-wiki:latest
+    image: ${PANDA_WIKI_IMAGE:?请指定已核验的 PandaWiki 镜像摘要}
     container_name: panda-wiki
     restart: unless-stopped
     ports:
@@ -14,20 +12,23 @@ services:
       - "${WIKI_PORT_2:-8006}:${WIKI_PORT_2:-8006}"
       - "${WIKI_PORT_3:-8007}:${WIKI_PORT_3:-8007}"
     environment:
-      # PostgreSQL
-      - PG_DSN=host=panda-wiki-postgres user=panda-wiki password=${POSTGRES_PASSWORD:-panda-wiki-secret} dbname=panda-wiki port=5432 sslmode=disable TimeZone=Asia/Shanghai
-      # NATS
-      - MQ_NATS_SERVER=nats://panda-wiki-nats:4222
-      - NATS_PASSWORD=${NATS_PASSWORD:-}
-      # Redis
-      - REDIS_ADDR=panda-wiki-redis:6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - MANUAL_MODE=${MANUAL_MODE:-true}
+      - PG_DSN=${PG_DSN:-host=panda-wiki-postgres user=panda-wiki password=${POSTGRES_PASSWORD:-} dbname=panda-wiki port=5432 sslmode=disable TimeZone=Asia/Shanghai connect_timeout=10}
+      - MIGRATION_PG_DSN=${MIGRATION_PG_DSN:-}
       # MinIO / S3
-      - S3_ENDPOINT=panda-wiki-minio:9000
-      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD:-panda-wiki-secret}
+      - S3_ENDPOINT=${S3_ENDPOINT:-panda-wiki-minio:9000}
+      - S3_ACCESS_KEY=${S3_ACCESS_KEY:-${MINIO_ROOT_USER:-s3panda-wiki}}
+      - S3_SECRET_KEY=${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-}}
+      - S3_BUCKET=${S3_BUCKET:-static-file}
+      - S3_PREFIX=${S3_PREFIX:-}
+      - S3_SECURE=${S3_SECURE:-false}
+      - S3_CREATE_BUCKET=${S3_CREATE_BUCKET:-}
+      - S3_CA_FILE=${S3_CA_FILE:-}
       # Auth
-      - JWT_SECRET=${JWT_SECRET:-panda-wiki-jwt-secret-change-me}
+      - JWT_SECRET=${JWT_SECRET:?请配置 JWT_SECRET，旧库沿用原密钥}
+      - ADMIN_HOST=${ADMIN_HOST:-localhost}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - PANDA_AGENT_GRANTS=${PANDA_AGENT_GRANTS:-}
       # Caddy (单镜像不使用 Caddy)
       - CADDY_API=
       # Sentry (禁用)
@@ -36,35 +37,26 @@ services:
       - RAG_PROVIDER=${RAG_PROVIDER:-fts}
       # Wiki 前台站点端口列表（逗号分隔，nginx 会同时监听所有端口）
       - WIKI_SITE_PORTS=${WIKI_SITE_PORTS:-8005,8006,8007}
-      # Wiki 站点自动初始化（仅首次无知识库时创建示例站点）
-      - WIKI_NAME=${WIKI_NAME:-PandaWiki}
-      - WIKI_SITE_PORT=${WIKI_PORT_1:-8005}
-      - WIKI_HOST=${WIKI_HOST:-0.0.0.0}
       # 日志级别 (-4=debug, 0=info, 4=warn, 8=error)
       - LOG_LEVEL=${LOG_LEVEL:-0}
-    depends_on:
-      panda-wiki-postgres:
-        condition: service_healthy
-      panda-wiki-redis:
-        condition: service_healthy
-      panda-wiki-nats:
-        condition: service_started
-      panda-wiki-minio:
-        condition: service_healthy
+    volumes:
+      - ${CERTS_DIR:-./certs}:/app/certs:ro
     networks:
       - panda-wiki-net
 
   # ========== PostgreSQL ==========
   panda-wiki-postgres:
     image: postgres:17-alpine
+    deploy:
+      replicas: ${POSTGRES_REPLICAS:-1}
     container_name: panda-wiki-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: panda-wiki
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panda-wiki-secret}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: panda-wiki
     volumes:
-      - ./data/postgres:/var/lib/postgresql/data
+      - ${POSTGRES_DATA_DIR:-./data/postgres}:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U panda-wiki"]
       interval: 5s
@@ -73,49 +65,19 @@ services:
     networks:
       - panda-wiki-net
 
-  # ========== Redis ==========
-  panda-wiki-redis:
-    image: redis:8-alpine
-    container_name: panda-wiki-redis
-    restart: unless-stopped
-    command: >
-      sh -c "if [ -n '${REDIS_PASSWORD:-}' ]; then
-        redis-server --requirepass '${REDIS_PASSWORD}';
-      else
-        redis-server;
-      fi"
-    volumes:
-      - ./data/redis:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - panda-wiki-net
-
-  # ========== NATS ==========
-  panda-wiki-nats:
-    image: nats:2-alpine
-    container_name: panda-wiki-nats
-    restart: unless-stopped
-    command: ["--jetstream", "--store_dir=/data"]
-    volumes:
-      - ./data/nats:/data
-    networks:
-      - panda-wiki-net
-
   # ========== MinIO ==========
   panda-wiki-minio:
-    image: minio/minio:latest
+    image: ${MINIO_IMAGE:?请指定已核验的 MinIO 镜像摘要}
+    deploy:
+      replicas: ${MINIO_REPLICAS:-1}
     container_name: panda-wiki-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-s3panda-wiki}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-panda-wiki-secret}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
     volumes:
-      - ./data/minio:/data
+      - ${MINIO_DATA_DIR:-./data/minio}:/data
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s

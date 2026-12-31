@@ -32,6 +32,8 @@ func NewShareNodeHandler(
 	)
 	group.GET("/list", h.ShareNodeList)
 	group.GET("/detail", h.GetNodeDetail)
+	h.registerFiles()
+	h.registerAgent()
 
 	return h
 }

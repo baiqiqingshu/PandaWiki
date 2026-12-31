@@ -1,6 +1,5 @@
 'use client';
 import aiLoading from '@/assets/images/ai-loading.gif';
-import Logo from '@/assets/images/logo.png';
 import { ChunkResultItem } from '@/assets/type';
 import Feedback from '@/components/feedback';
 import { IconCopy } from '@/components/icons';
@@ -683,7 +682,10 @@ const AiQaContent: React.FC<{
           {/* Logo区域 */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, my: 8 }}>
             <Image
-              src={getImagePath(kbDetail?.settings?.icon || Logo.src, basePath)}
+              src={getImagePath(
+                kbDetail?.settings?.icon || '/favicon.png',
+                basePath,
+              )}
               alt='logo'
               width={46}
               height={46}
@@ -925,7 +927,7 @@ const AiQaContent: React.FC<{
                     </Stack>
                     <Box>
                       {widget?.settings?.widget_bot_settings?.disclaimer ||
-                        '本回答由 PandaWiki AI 自动生成，仅供参考。'}
+                        '本回答由 AI 自动生成，仅供参考。'}
                     </Box>
                   </StyledActionStack>
                 )}

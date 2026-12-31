@@ -7,7 +7,6 @@ import DocSearch from './DocSearch';
 
 interface DocPageHeaderProps {
   onPublishClick: () => void;
-  onRagClick: () => void;
   onExportClick?: () => void;
   onImportClick?: () => void;
   /** 变更时触发重新拉取统计 */
@@ -16,7 +15,6 @@ interface DocPageHeaderProps {
 
 const DocPageHeader = ({
   onPublishClick,
-  onRagClick,
   onExportClick,
   onImportClick,
   refreshTrigger,
@@ -25,7 +23,6 @@ const DocPageHeader = ({
   const [stats, setStats] = useState({
     unreleased_nav_count: 0,
     unpublished_count: 0,
-    unstudied_count: 0,
   });
 
   const getStats = useCallback(() => {
@@ -35,7 +32,6 @@ const DocPageHeader = ({
         setStats({
           unreleased_nav_count: res.unreleased_nav_count ?? 0,
           unpublished_count: res.unpublished_count ?? 0,
-          unstudied_count: res.unstudied_count ?? 0,
         });
       }
     });
@@ -109,31 +105,6 @@ const DocPageHeader = ({
                 onClick={onPublishClick}
               >
                 去发布
-              </ButtonBase>
-            </>
-          )}
-          {stats.unstudied_count > 0 && (
-            <>
-              <Box
-                sx={{
-                  color: 'error.main',
-                  fontSize: 12,
-                  fontWeight: 'normal',
-                  ml: 2,
-                }}
-              >
-                {stats.unstudied_count} 个文档未学习，
-              </Box>
-              <ButtonBase
-                disableRipple
-                sx={{
-                  fontSize: 12,
-                  fontWeight: 400,
-                  color: 'primary.main',
-                }}
-                onClick={onRagClick}
-              >
-                去学习
               </ButtonBase>
             </>
           )}

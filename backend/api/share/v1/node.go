@@ -8,6 +8,7 @@ import (
 
 type ShareNodeDetailResp struct {
 	ID               string                        `json:"id"`
+	ReleaseID        string                        `json:"release_id"`
 	KbID             string                        `json:"kb_id"`
 	Type             domain.NodeType               `json:"type"`
 	Status           domain.NodeStatus             `json:"status"`

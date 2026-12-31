@@ -52,33 +52,9 @@ const router = [
         ),
       },
       {
-        path: '/contribution',
-        element: createElement(
-          LazyLoadable(lazy(() => import('./pages/contribution'))),
-        ),
-      },
-      {
         path: '/release',
         element: createElement(
           LazyLoadable(lazy(() => import('./pages/release'))),
-        ),
-      },
-      {
-        path: '/stat',
-        element: createElement(
-          LazyLoadable(lazy(() => import('./pages/stat'))),
-        ),
-      },
-      {
-        path: '/conversation',
-        element: createElement(
-          LazyLoadable(lazy(() => import('./pages/conversation'))),
-        ),
-      },
-      {
-        path: '/feedback/:tab?',
-        element: createElement(
-          LazyLoadable(lazy(() => import('./pages/feedback'))),
         ),
       },
     ],

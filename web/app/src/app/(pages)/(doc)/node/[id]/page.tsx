@@ -3,6 +3,7 @@ import type { V1ShareNodeDetailResp } from '@/request/types';
 import { formatMeta } from '@/utils';
 import Doc from '@/views/node';
 import { ResolvingMetadata } from 'next';
+import { unstable_rethrow } from 'next/navigation';
 
 export interface PageProps {
   params: Promise<{ id: string }>;
@@ -39,6 +40,7 @@ const DocPage = async ({ params }: PageProps) => {
     const res = await getShareV1NodeDetail({ id, format: 'json' });
     node = (res as V1ShareNodeDetailResp) ?? null;
   } catch (err) {
+    unstable_rethrow(err);
     error = err;
   }
   return <Doc node={node ?? undefined} error={error as Error} />;

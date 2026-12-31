@@ -50,6 +50,9 @@ func NewShareWechatHandler(
 		wechatAppUsecase: wechatAppUsecase,
 	}
 
+	if h.ManualMode() {
+		return h
+	}
 	share := e.Group("share/v1/app",
 		func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c echo.Context) error {

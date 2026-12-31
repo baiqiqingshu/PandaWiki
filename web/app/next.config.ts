@@ -18,6 +18,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: '/widget-bot.:ext(js|css)',
+        headers: [{ key: 'Cache-Control', value: 'no-cache, must-revalidate' }],
+      },
+      {
         source: '/cap@0.0.6/:path*',
         headers: [
           {

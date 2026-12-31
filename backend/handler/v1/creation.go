@@ -24,6 +24,9 @@ func NewCreationHandler(echo *echo.Echo, baseHandler *handler.BaseHandler, logge
 		usecase:     usecase,
 	}
 
+	if h.ManualMode() {
+		return h
+	}
 	api := echo.Group("/api/v1/creation", h.V1Auth.Authorize)
 	api.POST("/text", h.Text)
 	api.POST("/tab-complete", h.TabComplete)

@@ -1,10 +1,6 @@
 import { ITreeItem } from '@/api';
 import { type DragTreeHandle } from '@/components/Drag/DragTree';
-import { postApiV1NodeRestudy } from '@/request/Node';
-import {
-  ConstsNodeRagInfoStatus,
-  DomainNodeListItemResp,
-} from '@/request/types';
+import { DomainNodeListItemResp } from '@/request/types';
 import { useAppSelector } from '@/store';
 import { collapseAllFolders, convertToTree } from '@/utils/drag';
 import { message } from '@ctzhian/ui';
@@ -28,7 +24,6 @@ const DocPageListContainer = ({
   wikiUrl,
   loading = false,
   onPublishOpen,
-  onRagOpen,
   registerTreeDragHandlers,
 }: DocPageListContainerProps) => {
   const { kb_id } = useAppSelector(state => state.config);
@@ -41,11 +36,7 @@ const DocPageListContainer = ({
   const [opraData, setOpraData] = useState<DomainNodeListItemResp[]>([]);
   const [statusOpen, setStatusOpen] = useState<'delete' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [summaryOpen, setSummaryOpen] = useState(false);
-  const [moreSummaryOpen, setMoreSummaryOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
-  const [urlOpen, setUrlOpen] = useState(false);
-  const [key, setKey] = useState<string | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [isBatch, setIsBatch] = useState(false);
 
@@ -59,15 +50,6 @@ const DocPageListContainer = ({
     [list, data],
   );
 
-  const handleUrl = useCallback(
-    (item: ITreeItem, k: import('@/request/types').ConstsCrawlerSource) => {
-      setKey(k);
-      setUrlOpen(true);
-      setOpraData(getOperationData(item));
-    },
-    [getOperationData],
-  );
-
   const handleDelete = useCallback(
     (item: ITreeItem) => {
       setDeleteOpen(true);
@@ -79,30 +61,6 @@ const DocPageListContainer = ({
   const handlePublish = useCallback(
     (item: ITreeItem) => onPublishOpen([item.id]),
     [onPublishOpen],
-  );
-
-  const handleRestudy = useCallback(
-    (item: ITreeItem) => {
-      const ragStatus = item.rag_status;
-      const needModal =
-        ragStatus &&
-        [
-          ConstsNodeRagInfoStatus.NodeRagStatusFailed,
-          ConstsNodeRagInfoStatus.NodeRagStatusPending,
-        ].includes(ragStatus);
-      if (needModal) {
-        onRagOpen([item.id]);
-      } else {
-        postApiV1NodeRestudy({
-          kb_id,
-          node_ids: [item.id],
-        }).then(() => {
-          message.success('正在学习');
-          refresh();
-        });
-      }
-    },
-    [kb_id, refresh, onRagOpen],
   );
 
   const handleProperties = useCallback(
@@ -127,10 +85,8 @@ const DocPageListContainer = ({
   );
 
   const menu = useDocTreeMenu({
-    handleUrl,
     handleDelete,
     handlePublish,
-    handleRestudy,
     handleProperties,
     handleFrontDoc,
   });
@@ -212,10 +168,6 @@ const DocPageListContainer = ({
         updateLocalData={updateLocalData}
         onSelectChange={setSelected}
         onBatchOpen={() => setBatchOpen(true)}
-        onMoreSummaryOpen={() => {
-          setMoreSummaryOpen(true);
-          setOpraDataFromSelected();
-        }}
         onMoveOpen={() => {
           setMoveOpen(true);
           setOpraDataFromSelected();
@@ -247,10 +199,6 @@ const DocPageListContainer = ({
         data={data}
         list={list}
         dragTreeRef={dragTreeRef}
-        importKey={key}
-        urlOpen={urlOpen}
-        summaryOpen={summaryOpen}
-        moreSummaryOpen={moreSummaryOpen}
         statusOpen={statusOpen}
         moveOpen={moveOpen}
         propertiesOpen={propertiesOpen}
@@ -262,18 +210,6 @@ const DocPageListContainer = ({
           setOpraData([]);
           setSelected([]);
           setBatchOpen(false);
-        }}
-        onCancelAddDoc={() => {
-          setUrlOpen(false);
-          setOpraData([]);
-        }}
-        onCloseSummary={() => {
-          setSummaryOpen(false);
-          setOpraData([]);
-        }}
-        onCloseMoreSummary={() => {
-          setMoreSummaryOpen(false);
-          setOpraData([]);
         }}
         onCloseStatus={() => {
           setStatusOpen(null);

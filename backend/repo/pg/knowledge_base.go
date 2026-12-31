@@ -670,37 +670,37 @@ func (r *KnowledgeBaseRepository) CreateKBRelease(ctx context.Context, release *
 			return err
 		}
 
-		// snapshot current navs into nav_releases
-		var navs []*domain.Nav
-		if err := tx.Where("kb_id = ?", release.KBID).
-			Order("position ASC").
-			Find(&navs).Error; err != nil {
-			return err
-		}
-		if len(navs) > 0 {
-			navReleases := make([]*domain.NavRelease, len(navs))
-			now := time.Now()
-			for i, nav := range navs {
-				navReleases[i] = &domain.NavRelease{
-					ID:        uuid.New().String(),
-					NavID:     nav.ID,
-					ReleaseID: release.ID,
-					KbID:      release.KBID,
-					Name:      nav.Name,
-					Position:  nav.Position,
-					CreatedAt: now,
-				}
-			}
-			if err := tx.CreateInBatches(&navReleases, 2000).Error; err != nil {
-				return err
-			}
-		}
-
-		return nil
+		return snapshotNavs(tx, release)
 	}); err != nil {
 		return err
 	}
 	return nil
+}
+
+func snapshotNavs(tx *gorm.DB, release *domain.KBRelease) error {
+	var navs []*domain.Nav
+	if err := tx.Where("kb_id = ?", release.KBID).
+		Order("position ASC").
+		Find(&navs).Error; err != nil {
+		return err
+	}
+	if len(navs) == 0 {
+		return nil
+	}
+	navReleases := make([]*domain.NavRelease, len(navs))
+	now := time.Now()
+	for i, nav := range navs {
+		navReleases[i] = &domain.NavRelease{
+			ID:        uuid.New().String(),
+			NavID:     nav.ID,
+			ReleaseID: release.ID,
+			KbID:      release.KBID,
+			Name:      nav.Name,
+			Position:  nav.Position,
+			CreatedAt: now,
+		}
+	}
+	return tx.CreateInBatches(&navReleases, 2000).Error
 }
 
 func (r *KnowledgeBaseRepository) GetKBReleaseList(ctx context.Context, kbID string, offset, limit int) (int64, []domain.KBReleaseListItemResp, error) {

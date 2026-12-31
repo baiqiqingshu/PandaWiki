@@ -44,14 +44,14 @@ export async function generateMetadata(): Promise<Metadata> {
   const icon = getImagePath(kbDetail?.settings?.icon || '', basePath);
   return {
     metadataBase: new URL(process.env.TARGET || ''),
-    title: kbDetail?.settings?.title || 'Panda-Wiki',
+    title: kbDetail?.settings?.title || '内网手册',
     description: kbDetail?.settings?.desc || '',
     keywords: kbDetail?.settings?.keyword || '',
     icons: {
       icon: icon || `${basePath}/favicon.png`,
     },
     openGraph: {
-      title: kbDetail?.settings?.title || 'Panda-Wiki',
+      title: kbDetail?.settings?.title || '内网手册',
       description: kbDetail?.settings?.desc || '',
       images: icon ? [icon] : [],
     },
@@ -96,7 +96,7 @@ const Layout = async ({
   const basePath = getBasePath(kbDetail?.base_url || '');
 
   return (
-    <html lang='en'>
+    <html lang='zh-CN'>
       <Script
         id='base-path'
         dangerouslySetInnerHTML={{

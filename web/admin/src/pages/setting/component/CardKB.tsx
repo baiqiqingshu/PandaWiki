@@ -243,9 +243,10 @@ const ApiToken = () => {
                   文档管理
                 </MenuItem>
                 <MenuItem
+                  disabled
                   value={ConstsUserKBPermission.UserKBPermissionDataOperate}
                 >
-                  数据运营
+                  数据运营（历史权限）
                 </MenuItem>
               </Select>
 
@@ -367,11 +368,6 @@ const ApiToken = () => {
                       value={ConstsUserKBPermission.UserKBPermissionDocManage}
                     >
                       文档管理
-                    </MenuItem>
-                    <MenuItem
-                      value={ConstsUserKBPermission.UserKBPermissionDataOperate}
-                    >
-                      数据运营
                     </MenuItem>
                   </Select>
                 );
@@ -526,9 +522,10 @@ const CardKB = () => {
                     文档管理
                   </MenuItem>
                   <MenuItem
+                    disabled
                     value={ConstsUserKBPermission.UserKBPermissionDataOperate}
                   >
-                    数据运营
+                    数据运营（历史权限）
                   </MenuItem>
                 </Select>
 

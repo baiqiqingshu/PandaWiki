@@ -1,6 +1,7 @@
 package share
 
 import (
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -37,7 +38,28 @@ func NewShareResolveHandler(
 
 	e.GET("/share/v1/resolve", h.Resolve)
 	e.HEAD("/share/v1/resolve", h.Resolve)
+	e.GET("/internal/admin-widget", h.adminWidget)
 	return h
+}
+
+// 仅供管理入口的 Nginx 内部鉴权子请求使用。目标必须是显式配置的阅读站点，
+// 不能从客户端提供的 KB ID、转发头或默认端口推断。
+func (h *ShareResolveHandler) adminWidget(c echo.Context) error {
+	if !h.ManualMode() || !matchesAdminHost(c.Request().Host) {
+		return c.NoContent(http.StatusForbidden)
+	}
+	host, rawPort, err := net.SplitHostPort(c.Request().Header.Get("X-Widget-Site"))
+	if err != nil {
+		return c.NoContent(http.StatusForbidden)
+	}
+	port, err := strconv.Atoi(rawPort)
+	if err != nil || port < 1 || port > 65535 {
+		return c.NoContent(http.StatusForbidden)
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return h.resolveSite(c, host, port)
 }
 
 // Resolve 解析当前请求归属的知识库
@@ -51,7 +73,10 @@ func NewShareResolveHandler(
 //	@Router			/share/v1/resolve [get]
 func (h *ShareResolveHandler) Resolve(c echo.Context) error {
 	host, port := parseHostPort(c.Request())
+	return h.resolveSite(c, host, port)
+}
 
+func (h *ShareResolveHandler) resolveSite(c echo.Context, host string, port int) error {
 	kbID, err := h.kbUsecase.ResolveKBIDByHostPort(c.Request().Context(), host, port)
 	if err != nil {
 		h.logger.Error("resolve kb by host/port failed",

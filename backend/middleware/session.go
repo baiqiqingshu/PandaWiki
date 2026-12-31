@@ -7,6 +7,7 @@ import (
 
 	"github.com/boj/redistore"
 	"github.com/google/uuid"
+	"github.com/gorilla/securecookie"
 	"github.com/gorilla/sessions"
 	"github.com/labstack/echo-contrib/session"
 	"github.com/labstack/echo/v4"
@@ -22,7 +23,7 @@ const (
 
 type SessionMiddleware struct {
 	logger *log.Logger
-	store  *redistore.RediStore
+	store  sessions.Store
 }
 
 func NewSessionMiddleware(logger *log.Logger, config *config.Config, cache *cache.Cache) (*SessionMiddleware, error) {
@@ -31,6 +32,16 @@ func NewSessionMiddleware(logger *log.Logger, config *config.Config, cache *cach
 	if err != nil {
 		logger.Error("session store create secret key failed: %v", log.Error(err))
 		return nil, err
+	}
+
+	if cache.Postgres != nil {
+		return &SessionMiddleware{
+			logger: logger.WithModule("middleware.session"),
+			store: &pgSessionStore{
+				cache: cache,
+				codec: securecookie.New([]byte(secretKey.(string)), nil).MaxAge(sessionLifetime),
+			},
+		}, nil
 	}
 
 	store, err := redistore.NewRediStore(

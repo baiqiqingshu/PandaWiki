@@ -49,6 +49,9 @@ func NewShareAppHandler(
 		})
 	share.GET("/web/info", h.GetWebAppInfo)
 	share.GET("/widget/info", h.GetWidgetAppInfo)
+	if h.ManualMode() {
+		return h
+	}
 	share.GET("/wechat/info", h.WechatAppInfo)
 
 	// wechat official account

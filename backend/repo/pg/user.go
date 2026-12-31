@@ -28,31 +28,6 @@ func NewUserRepository(db *pg.DB, logger *log.Logger) *UserRepository {
 	}
 }
 
-func (r *UserRepository) UpsertDefaultUser(ctx context.Context, user *domain.User) error {
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost)
-	if err != nil {
-		return fmt.Errorf("failed to hash password: %w", err)
-	}
-	user.Password = string(hashedPassword)
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// First try to find existing user
-		var existingUser domain.User
-		err := tx.Where("account = ?", user.Account).First(&existingUser).Error
-		if err != nil {
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				return err
-			}
-			// User doesn't exist, create new user
-			if err := tx.Create(user).Error; err != nil {
-				return err
-			}
-			return nil
-		}
-		// User exists, update password
-		return tx.Model(&existingUser).Update("password", user.Password).Error
-	})
-}
-
 func (r *UserRepository) CreateUser(ctx context.Context, user *domain.User, edition consts.LicenseEdition) error {
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost)
 	if err != nil {

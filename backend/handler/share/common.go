@@ -45,7 +45,9 @@ func NewShareCommonHandler(
 			}
 		})
 	share.POST("/file/upload", h.FileUpload, h.ShareAuthMiddleware.Authorize)
-	share.POST("/file/upload/url", h.FileUploadByUrl, h.ShareAuthMiddleware.Authorize)
+	if !h.ManualMode() {
+		share.POST("/file/upload/url", h.FileUploadByUrl, h.ShareAuthMiddleware.Authorize)
+	}
 	return h
 }
 

@@ -16,7 +16,6 @@ interface TocProps {
   headings: TocList;
   fixed: boolean;
   setFixed: (fixed: boolean) => void;
-  setShowSummary: (showSummary: boolean) => void;
   isMarkdown: boolean;
   scrollToHeading?: (headingText: string) => void;
 }

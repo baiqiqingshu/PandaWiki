@@ -26,7 +26,6 @@ import {
   IconFeishu,
 } from '@panda-wiki/icons';
 
-import Logo from '@/assets/images/logo.png';
 import { FooterProvider } from '@/components/footer';
 import { IconDingDing, IconQiyeweixin } from '@/components/icons';
 import { IconGitHub1 } from '@panda-wiki/icons';
@@ -299,12 +298,17 @@ export default function Login() {
                   height={40}
                 />
               ) : (
-                <Image src={Logo.src} width={40} height={40} alt='logo' />
+                <Image
+                  src={`${basePath}/favicon.png`}
+                  width={40}
+                  height={40}
+                  alt='logo'
+                />
               )}
               <Box
                 sx={{ fontSize: 28, lineHeight: '36px', fontWeight: 'bold' }}
               >
-                {kbDetail?.settings?.title}
+                {kbDetail?.settings?.title || '内网手册'}
               </Box>
             </Stack>
             {authType === ConstsAuthType.AuthTypeSimple && (

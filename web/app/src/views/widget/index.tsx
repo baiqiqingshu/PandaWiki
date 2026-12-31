@@ -14,7 +14,7 @@ import {
 import { IconJinsousuo, IconMulu, IconZhinengwenda } from '@panda-wiki/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AiQaContent from './AiQaContent';
-import SearchDocContent from './SearchDocContent';
+import SearchDocContent from '@/components/QaModal/SearchDocContent';
 import WidgetCatalog from './WidgetCatalog';
 
 const StyledTabs = styled(Tabs)(({ theme }) => ({
@@ -65,22 +65,33 @@ const Widget = () => {
   const { widget, mobile } = useStore();
 
   const defaultSearchMode = useMemo(() => {
-    return widget?.settings?.widget_bot_settings?.search_mode || 'all';
+    const mode = widget?.settings?.widget_bot_settings?.search_mode;
+    return mode === 'qa' || mode === 'all' ? mode : 'doc';
   }, [widget]);
 
-  const [searchMode, setSearchMode] = useState<'qa' | 'doc' | 'catalog'>(() => {
-    if (defaultSearchMode === 'qa') return 'qa';
-    if (defaultSearchMode === 'doc') return 'doc';
-    // search_mode === 'all': 优先从浏览器缓存恢复用户上次的选择
-    try {
-      const cached = localStorage.getItem(SEARCH_TAB_CACHE_KEY);
-      if (cached === 'qa' || cached === 'doc') return cached;
-    } catch {}
-    // 无缓存时使用后台配置的默认标签页
-    const defaultTab =
-      widget?.settings?.widget_bot_settings?.default_search_tab || 'doc';
-    return defaultTab as 'qa' | 'doc';
-  });
+  const [selectedTab, setSelectedTab] = useState<'qa' | 'doc' | 'catalog'>(
+    defaultSearchMode === 'qa' ? 'qa' : 'doc',
+  );
+  const searchMode =
+    defaultSearchMode === 'doc' && selectedTab === 'qa' ? 'doc' : selectedTab;
+  const defaultTab = widget?.settings?.widget_bot_settings?.default_search_tab;
+  useEffect(() => {
+    if (defaultSearchMode !== 'all') return;
+    // 在水合后恢复旧缓存，不覆盖站点配置或主动改写宿主的缓存。
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      let tab = defaultTab;
+      try {
+        const cached = localStorage.getItem(SEARCH_TAB_CACHE_KEY);
+        if (cached === 'qa' || cached === 'doc') tab = cached;
+      } catch {}
+      setSelectedTab(tab === 'qa' ? 'qa' : 'doc');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [defaultSearchMode, defaultTab]);
   const inputRef = useRef<HTMLInputElement>(null);
   const aiQaInputRef = useRef<HTMLInputElement>(null);
 
@@ -99,13 +110,14 @@ const Widget = () => {
 
   // modal打开时自动聚焦
   useEffect(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (searchMode === 'qa') {
         aiQaInputRef.current?.querySelector('textarea')?.focus();
       } else {
         inputRef.current?.querySelector('input')?.focus();
       }
     }, 100);
+    return () => clearTimeout(timer);
   }, [searchMode]);
 
   return (
@@ -135,12 +147,15 @@ const Widget = () => {
           pb: 2.5,
         }}
       >
-        {defaultSearchMode === 'all' || catalogVisible ? (
+        {defaultSearchMode !== 'doc' || catalogVisible ? (
           <StyledTabs
             value={searchMode}
             onChange={(_, value) => {
-              setSearchMode(value as 'qa' | 'doc' | 'catalog');
-              if (value === 'qa' || value === 'doc') {
+              setSelectedTab(value as 'qa' | 'doc' | 'catalog');
+              if (
+                defaultSearchMode === 'all' &&
+                (value === 'qa' || value === 'doc')
+              ) {
                 try {
                   localStorage.setItem(SEARCH_TAB_CACHE_KEY, value as string);
                 } catch {}
@@ -160,17 +175,15 @@ const Widget = () => {
                 value='qa'
               />
             )}
-            {(defaultSearchMode === 'all' || defaultSearchMode === 'doc') && (
-              <StyledTab
-                label={
-                  <Stack direction='row' gap={0.5} alignItems='center'>
-                    <IconJinsousuo sx={{ fontSize: 16 }} />
-                    {!mobile && <span>搜索文档</span>}
-                  </Stack>
-                }
-                value='doc'
-              />
-            )}
+            <StyledTab
+              label={
+                <Stack direction='row' gap={0.5} alignItems='center'>
+                  <IconJinsousuo sx={{ fontSize: 16 }} />
+                  {!mobile && <span>搜索文档</span>}
+                </Stack>
+              }
+              value='doc'
+            />
             {catalogVisible && (
               <StyledTab
                 label={
@@ -212,17 +225,20 @@ const Widget = () => {
           flexDirection: 'column',
         }}
       >
-        <AiQaContent
-          hotSearch={hotSearch}
-          placeholder={placeholder}
-          inputRef={aiQaInputRef}
-        />
+        {searchMode === 'qa' && (
+          <AiQaContent
+            hotSearch={hotSearch}
+            placeholder={placeholder}
+            inputRef={aiQaInputRef}
+          />
+        )}
       </Box>
       <Box
         sx={{
           px: 3,
           flex: 1,
           display: searchMode === 'doc' ? 'flex' : 'none',
+          minHeight: 0,
           flexDirection: 'column',
         }}
       >

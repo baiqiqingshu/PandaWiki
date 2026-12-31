@@ -1,26 +1,13 @@
-import {
-  createNodeSummaryStream,
-  subscribeNodeSummaryStream,
-  type StreamSummaryEvent,
-} from '@/request/nodeStream';
 import { DomainRecommendNodeListResp } from '@/request/types';
-import { useAppSelector } from '@/store';
 import { Box, IconButton, Stack } from '@mui/material';
-import { Ellipsis, message } from '@ctzhian/ui';
+import { Ellipsis } from '@ctzhian/ui';
 import {
   IconShanchu2,
   IconDrag,
   IconWenjianjia,
   IconWenjian,
 } from '@panda-wiki/icons';
-import {
-  CSSProperties,
-  forwardRef,
-  HTMLAttributes,
-  useRef,
-  useState,
-} from 'react';
-import SSEClient from '@/utils/fetch';
+import { CSSProperties, forwardRef, HTMLAttributes } from 'react';
 
 export type ItemProps = HTMLAttributes<HTMLDivElement> & {
   item: DomainRecommendNodeListResp;
@@ -45,7 +32,6 @@ const Item = forwardRef<HTMLDivElement, ItemProps>(
     },
     ref,
   ) => {
-    const { kb_id } = useAppSelector(state => state.config);
     const inlineStyles: CSSProperties = {
       opacity: withOpacity ? '0.5' : '1',
       borderRadius: '10px',
@@ -55,38 +41,6 @@ const Item = forwardRef<HTMLDivElement, ItemProps>(
       minWidth: '0px',
       ...style,
     };
-    const [loading, setLoading] = useState(false);
-    const sseClientRef = useRef<SSEClient<StreamSummaryEvent> | null>(null);
-
-    const handleCreateSummary = () => {
-      setLoading(true);
-      sseClientRef.current?.unsubscribe();
-      sseClientRef.current = createNodeSummaryStream({
-        onComplete: () => setLoading(false),
-        onError: error => {
-          setLoading(false);
-          message.error(error.message || '生成摘要失败');
-        },
-      });
-      subscribeNodeSummaryStream(
-        sseClientRef.current,
-        { ids: [item.id!], kb_id },
-        event => {
-          if (event.type === 'done') {
-            setLoading(false);
-            message.success('生成摘要成功');
-            refresh?.();
-            return;
-          }
-          if (event.type === 'error') {
-            setLoading(false);
-            message.error(event.content || event.error || '生成摘要失败');
-            sseClientRef.current?.unsubscribe();
-          }
-        },
-      );
-    };
-
     const recommend_nodes = [...(item.recommend_nodes || [])];
 
     return (
@@ -145,14 +99,9 @@ const Item = forwardRef<HTMLDivElement, ItemProps>(
               <Box
                 sx={{ color: 'warning.main', fontSize: 12, lineHeight: '21px' }}
               >
-                暂无摘要，可前往文档页生成并发布
+                暂无摘要，可前往文档页编辑并发布
               </Box>
             ) : null}
-            {/* : item.type === 2 ? <Button size='small' loading={loading} sx={{
-            height: '21px',
-            px: 0,
-            ml: '18px',
-          }} onClick={handleCreateSummary}>生成摘要</Button> : null} */}
             {recommend_nodes.length > 0 && (
               <Stack sx={{ fontSize: 14, color: 'text.tertiary', pl: '20px' }}>
                 {recommend_nodes

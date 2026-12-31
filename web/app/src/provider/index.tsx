@@ -37,6 +37,8 @@ interface StoreContextType {
   catalogWidth?: number;
   setCatalogWidth?: (value: number) => void;
   qaModalOpen?: boolean;
+  searchText?: string;
+  setSearchText?: (value: string) => void;
   setQaModalOpen?: (value: boolean) => void;
   /** 栏目列表，多栏目时展示导航栏 */
   navList?: NavItem[];
@@ -101,6 +103,7 @@ export default function StoreProvider({
     return initialTree;
   });
   const [qaModalOpen, setQaModalOpen] = useState(false);
+  const [searchText, setSearchText] = useState('');
   const [navList] = useState<NavItem[]>(initialNavList);
   const [navDataMap] =
     useState<Record<string, NodeListItem[]>>(initialNavDataMap);
@@ -191,6 +194,8 @@ export default function StoreProvider({
           window.localStorage.setItem('CATALOG_WIDTH', value.toString());
         },
         qaModalOpen,
+        searchText,
+        setSearchText,
         setQaModalOpen,
         navList,
         selectedNavId,

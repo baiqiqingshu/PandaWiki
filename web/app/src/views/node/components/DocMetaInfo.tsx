@@ -40,7 +40,7 @@ const DocMetaInfo = ({
       ) : (
         <IconWenjian sx={{ flexShrink: 0, mt: 0.5 }} />
       )}
-      {info?.name}
+      <span id='manual-title'>{info?.name}</span>
     </Stack>
     <Stack
       direction='row'
@@ -77,12 +77,6 @@ const DocMetaInfo = ({
           <>
             <Box>·</Box>
             <Box>{characterCount} 字</Box>
-          </>
-        )}
-        {(info.pv ?? 0) > 0 && (
-          <>
-            <Box>·</Box>
-            <Box>浏览量 {info.pv}</Box>
           </>
         )}
       </Stack>

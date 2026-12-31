@@ -9,32 +9,25 @@ import {
 import { useAppSelector } from '@/store';
 import { Box, Tab, Tabs } from '@mui/material';
 import { useEffect, useState } from 'react';
-import CardAI from './component/CardAI';
-import CardFeedback from './component/CardFeedback';
 import CardKB from './component/CardKB';
-import CardRobot from './component/CardRobot';
+import Widget from './component/CardRobot/WebComponent';
 import CardSecurity from './component/CardSecurity';
 import CardWeb from './component/CardWeb';
-import CardMCP from './component/CardMCP';
-import CardSearchMode from './component/CardSearchMode';
 
 const SettingTabs: { label: string; id: string }[] = [
   { label: '门户网站', id: 'portal-website' },
-  { label: 'AI 机器人', id: 'robot' },
-  { label: '问答设置', id: 'ai-setting' },
-  { label: '文档搜索', id: 'search-mode' },
-  { label: '反馈设置', id: 'feedback' },
+  { label: '网页挂件', id: 'widget' },
   { label: '安全设置', id: 'security' },
   { label: '访问控制', id: 'backend-info' },
-  { label: 'MCP 设置', id: 'mcp' },
 ];
 
 const Setting = () => {
   const { kb_id } = useAppSelector(state => state.config);
   const [searchParams, setSearchParams] = useURLSearchParams();
-  const activeTab = searchParams.get('tab') || 'portal-website';
+  const activeTab =
+    SettingTabs.find(tab => tab.id === searchParams.get('tab'))?.id ??
+    'portal-website';
   const [kb, setKb] = useState<DomainKnowledgeBaseDetail | null>(null);
-  const [url, setUrl] = useState<string>('');
   const [info, setInfo] = useState<DomainAppDetailResp>();
 
   const getInfo = async () => {
@@ -51,37 +44,6 @@ const Setting = () => {
   const setActiveTab = (tab: string) => {
     setSearchParams({ tab });
   };
-
-  useEffect(() => {
-    if (kb) {
-      if (kb.access_settings!.base_url) {
-        setUrl(kb.access_settings!.base_url);
-        return;
-      }
-
-      let defaultUrl: string = '';
-      const host = kb.access_settings?.hosts?.[0] || '';
-      if (!host) return;
-
-      if (
-        kb.access_settings!.ssl_ports &&
-        kb.access_settings!.ssl_ports.length > 0
-      ) {
-        defaultUrl = kb.access_settings!.ssl_ports.includes(443)
-          ? `https://${host}`
-          : `https://${host}:${kb.access_settings!.ssl_ports[0]}`;
-      } else if (
-        kb.access_settings!.ports &&
-        kb.access_settings!.ports.length > 0
-      ) {
-        defaultUrl = kb.access_settings!.ports.includes(80)
-          ? `http://${host}`
-          : `http://${host}:${kb.access_settings!.ports[0]}`;
-      }
-
-      setUrl(defaultUrl);
-    }
-  }, [kb]);
 
   useEffect(() => {
     if (kb_id) getKb();
@@ -113,15 +75,11 @@ const Setting = () => {
         }}
       >
         {activeTab === 'backend-info' && <CardKB />}
-        {activeTab === 'ai-setting' && <CardAI kb={kb} />}
         {activeTab === 'security' && (
           <CardSecurity data={info} kb={kb} refresh={getInfo} />
         )}
-        {activeTab === 'feedback' && <CardFeedback kb={kb} />}
-        {activeTab === 'robot' && <CardRobot kb={kb} url={url} />}
+        {activeTab === 'widget' && <Widget kb={kb} />}
         {activeTab === 'portal-website' && <CardWeb kb={kb} refresh={getKb} />}
-        {activeTab === 'search-mode' && <CardSearchMode />}
-        {activeTab === 'mcp' && <CardMCP kb={kb} />}
       </Card>
     </Box>
   );

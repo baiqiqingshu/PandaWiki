@@ -1,6 +1,7 @@
 package migration
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -55,6 +56,8 @@ func (m *Manager) Execute() error {
 				// Migration was executed by another instance
 				m.logger.Info("skip migration", log.String("name", migration.Name))
 				return nil
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("read migration %s: %w", migration.Name, err)
 			}
 
 			// Create migration record

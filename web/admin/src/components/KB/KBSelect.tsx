@@ -1,5 +1,4 @@
 import { KnowledgeBaseListItem } from '@/api';
-import { useURLSearchParams } from '@/hooks';
 import { useFeatureValue } from '@/hooks';
 import { ConstsUserRole } from '@/request/types';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -20,16 +19,11 @@ import {
   Stack,
 } from '@mui/material';
 import { useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import KBDelete from './KBDelete';
 import KBModify from './KBModify';
 
 const KBSelect = () => {
-  const location = useLocation();
-  const resetPagination = location.pathname.includes('/conversation');
-
   const dispatch = useAppDispatch();
-  const [_, setSearchParams] = useURLSearchParams();
   const { kb_id, kbList, user } = useAppSelector(state => state.config);
 
   const [modifyOpen, setModifyOpen] = useState(false);
@@ -70,7 +64,6 @@ const KBSelect = () => {
           onChange={e => {
             if (e.target.value === kb_id || !e.target.value) return;
             dispatch(setKbId(e.target.value as string));
-            if (resetPagination) setSearchParams({ page: '1', pageSize: '20' });
             message.success('切换成功');
           }}
           IconComponent={({ className, ...rest }) => {

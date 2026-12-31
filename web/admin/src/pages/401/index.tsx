@@ -1,5 +1,6 @@
 import React from 'react';
 import NoPermissionImg from '@/assets/images/no-permission.png';
+import { logout } from '@/utils/logout';
 import { styled, Box, Typography, Button } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 
@@ -38,15 +39,15 @@ const Index = () => {
         没有权限访问
       </Typography>
       <Typography variant='body2' color='text.secondary' textAlign='center'>
-        你的账号没有访问相关Wiki站点的权限。如需访问，请联系管理员为你开通。
+        你的账号没有访问相关手册站点的权限。如需访问，请联系管理员为你开通。
       </Typography>
       <StyledActions>
         <Button variant='contained' onClick={() => navigate('/')}>
           返回首页
         </Button>
-        {/* <Button variant='outlined' onClick={() => navigate('/login')}>
-          去登录
-        </Button> */}
+        <Button variant='outlined' onClick={logout}>
+          切换账号
+        </Button>
       </StyledActions>
     </StyledContainer>
   );

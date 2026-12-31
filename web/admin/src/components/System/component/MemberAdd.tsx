@@ -290,16 +290,6 @@ const MemberAdd = ({
                         permission={PROFESSION_VERSION_PERMISSION}
                       />
                     </MenuItem>
-
-                    <MenuItem
-                      value={ConstsUserKBPermission.UserKBPermissionDataOperate}
-                      disabled={!isPro}
-                    >
-                      数据运营{' '}
-                      <VersionCanUse
-                        permission={PROFESSION_VERSION_PERMISSION}
-                      />
-                    </MenuItem>
                   </Select>
                 )}
               />

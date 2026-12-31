@@ -3,7 +3,7 @@ import { useAppDispatch } from '@/store';
 import { theme } from '@/themes';
 import { ThemeProvider } from '@ctzhian/ui';
 import { useEffect } from 'react';
-import { useLocation, useRoutes } from 'react-router-dom';
+import { Navigate, useLocation, useRoutes } from 'react-router-dom';
 
 import { getApiV1License } from './request/pro/License';
 
@@ -16,8 +16,7 @@ function App() {
   const { pathname } = location;
   const dispatch = useAppDispatch();
   const routerView = useRoutes(router);
-  const loginPage = pathname.includes('/login');
-  const onlyAllowShareApi = loginPage;
+  const loginPage = /^\/login\/?$/.test(pathname);
 
   const token = localStorage.getItem('panda_wiki_token') || '';
 
@@ -29,10 +28,8 @@ function App() {
     }
   }, [token]);
 
-  if (!token && !onlyAllowShareApi) {
-    window.location.href = window.__BASENAME__ + '/login';
-    return null;
-  }
+  if (!token && !loginPage) return <Navigate to='/login' replace />;
+  if (token && loginPage) return <Navigate to='/' replace />;
 
   return (
     <ThemeProvider theme={theme} defaultMode='light' storageManager={null}>

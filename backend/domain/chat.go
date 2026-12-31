@@ -89,5 +89,19 @@ type ChatSearchReq struct {
 }
 
 type ChatSearchResp struct {
-	NodeResult []NodeContentChunkSSE `json:"node_result"`
+	NodeResult []ManualSearchResult `json:"node_result"`
+}
+
+type ManualSearchResult struct {
+	NodeContentChunkSSE
+	Hits []ManualSearchHit `json:"hits"`
+}
+
+type ManualSearchHit struct {
+	Block     int    `json:"block"` // -1 为标题，正文叶子块从 0 开始
+	Start     int    `json:"start"` // 规范化块内 Unicode 码点区间 [start, end)
+	End       int    `json:"end"`
+	Checksum  string `json:"checksum"`
+	Snippet   string `json:"snippet"`
+	ReleaseID string `json:"release_id"` // node_releases.id
 }

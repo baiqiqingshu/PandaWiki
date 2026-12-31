@@ -26,6 +26,10 @@ type BaseHandler struct {
 	Captcha             *captcha.Captcha
 }
 
+func (h *BaseHandler) ManualMode() bool {
+	return config.IsManualMode()
+}
+
 func NewBaseHandler(echo *echo.Echo, logger *log.Logger, config *config.Config, v1Auth middleware.AuthMiddleware, shareAuthMiddleware *middleware.ShareAuthMiddleware, cap *captcha.Captcha) *BaseHandler {
 	return &BaseHandler{
 		Router:              echo,

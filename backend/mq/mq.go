@@ -28,18 +28,38 @@ type MQProducer interface {
 	Produce(ctx context.Context, topic string, key string, value []byte) error
 }
 
-func NewMQConsumer(config *config.Config, logger *log.Logger) (MQConsumer, error) {
-	if config.MQ.Type == "nats" {
-		return nats.NewMQConsumer(logger, config)
-	}
-	return nil, fmt.Errorf("invalid mq type: %s", config.MQ.Type)
+// Disabled queues reject accidental new work rather than acknowledging lost jobs.
+type disabledQueue struct{}
+
+func (disabledQueue) Produce(context.Context, string, string, []byte) error {
+	return fmt.Errorf("message production disabled in manual mode")
 }
 
-func NewMQProducer(config *config.Config, logger *log.Logger) (MQProducer, error) {
-	if config.MQ.Type == "nats" {
-		return nats.NewMQProducer(config, logger)
+func (disabledQueue) RegisterHandler(string, func(context.Context, types.Message) error) error {
+	return fmt.Errorf("subscriptions disabled in manual mode")
+}
+
+func (disabledQueue) StartConsumerHandlers(context.Context) error { return nil }
+func (disabledQueue) Close() error                                { return nil }
+
+func NewMQConsumer(cfg *config.Config, logger *log.Logger) (MQConsumer, error) {
+	if config.IsManualMode() {
+		return disabledQueue{}, nil
 	}
-	return nil, fmt.Errorf("invalid mq type: %s", config.MQ.Type)
+	if cfg.MQ.Type == "nats" {
+		return nats.NewMQConsumer(logger, cfg)
+	}
+	return nil, fmt.Errorf("invalid mq type: %s", cfg.MQ.Type)
+}
+
+func NewMQProducer(cfg *config.Config, logger *log.Logger) (MQProducer, error) {
+	if config.IsManualMode() {
+		return disabledQueue{}, nil
+	}
+	if cfg.MQ.Type == "nats" {
+		return nats.NewMQProducer(cfg, logger)
+	}
+	return nil, fmt.Errorf("invalid mq type: %s", cfg.MQ.Type)
 }
 
 var ProviderSet = wire.NewSet(NewMQConsumer, NewMQProducer)

@@ -1,6 +1,7 @@
 package migration
 
 import (
+	"github.com/chaitin/panda-wiki/config"
 	"github.com/chaitin/panda-wiki/migration/fns"
 )
 
@@ -18,14 +19,18 @@ func (mf *MigrationFuncs) GetMigrationFuncs() []MigrationFunc {
 		Name: mf.NodeMigration.Name,
 		Fn:   mf.NodeMigration.Execute,
 	})
-	funcs = append(funcs, MigrationFunc{
-		Name: mf.BotAuthMigration.Name,
-		Fn:   mf.BotAuthMigration.Execute,
-	})
-	funcs = append(funcs, MigrationFunc{
-		Name: mf.FixGroupIdsMigration.Name,
-		Fn:   mf.FixGroupIdsMigration.Execute,
-	})
+	// 0002 only creates bot identities; 0003 only sends vector updates.
+	// Do not record migrations that did not run.
+	if !config.IsManualMode() {
+		funcs = append(funcs, MigrationFunc{
+			Name: mf.BotAuthMigration.Name,
+			Fn:   mf.BotAuthMigration.Execute,
+		})
+		funcs = append(funcs, MigrationFunc{
+			Name: mf.FixGroupIdsMigration.Name,
+			Fn:   mf.FixGroupIdsMigration.Execute,
+		})
+	}
 	funcs = append(funcs, MigrationFunc{
 		Name: mf.UpdateNodeStatusUnreleasedMigration.Name,
 		Fn:   mf.UpdateNodeStatusUnreleasedMigration.Execute,
